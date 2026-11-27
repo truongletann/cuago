@@ -1,0 +1,311 @@
+//! Trạng thái của từ đang gõ: nhận từng phím chữ cái, áp luật Telex.
+
+use crate::chars::{self, Mark, TONE_HOI, TONE_HUYEN, TONE_NANG, TONE_NGA, TONE_NONE, TONE_SAC};
+use crate::syllable::{self, Letter};
+
+#[derive(Clone, Copy, Debug)]
+struct Ch {
+    l: Letter,
+    upper: bool,
+    /// Sinh ra từ phím 'w' đứng riêng (w → ư); gõ 'w' lần nữa thì bỏ hẳn.
+    from_w: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Mode {
+    /// Đang áp luật Telex bình thường.
+    Normal,
+    /// Ngừng biến đổi: giữ nguyên phần đã hiện, các phím sau nối thẳng vào.
+    /// Dùng cho gõ đúp hủy dấu ("ass" → "as") và kéo dài chữ ("trờiii").
+    Literal { frozen: String, tail: String },
+    /// Không phải tiếng Việt: hiện đúng các phím đã gõ.
+    Raw,
+}
+
+#[derive(Clone, Debug)]
+pub struct Word {
+    chs: Vec<Ch>,
+    tone: u8,
+    raw: String,
+    mode: Mode,
+}
+
+/// Từ tiếng Anh gõ Telex ra âm tiết Việt hợp lệ nhưng hiếm dùng (í, ì, ò, ỏ, ú).
+/// Không đưa vào những từ trùng chữ Việt thật như "this" (thí), "mix" (Mĩ), "as" (á).
+const ENGLISH: &[&str] = &["is", "if", "of", "or", "us"];
+
+fn tone_of(key: char) -> Option<u8> {
+    match key {
+        's' => Some(TONE_SAC),
+        'f' => Some(TONE_HUYEN),
+        'r' => Some(TONE_HOI),
+        'x' => Some(TONE_NGA),
+        'j' => Some(TONE_NANG),
+        _ => None,
+    }
+}
+
+impl Word {
+    pub fn new() -> Self {
+        Word { chs: Vec::new(), tone: TONE_NONE, raw: String::new(), mode: Mode::Normal }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.raw.is_empty()
+    }
+
+    pub fn raw(&self) -> &str {
+        &self.raw
+    }
+
+    /// Chữ cái sau khi chuẩn hóa chính tả: vần "ươ" đứng cuối từ (không có phụ âm
+    /// cuối, không có i/u theo sau) được viết là "uơ" (thuở, huơ).
+    fn normalized(&self) -> Vec<Ch> {
+        let mut chs = self.chs.clone();
+        let ls: Vec<Letter> = chs.iter().map(|c| c.l).collect();
+        if let Some(p) = syllable::parse(&ls) {
+            let n = &ls[p.nucleus..p.coda];
+            let horn = |l: &Letter, b| l.base == b && l.mark == Mark::Horn;
+            // ư gõ bằng 'w' đứng riêng là người dùng chủ động muốn ư → giữ nguyên.
+            let typed_u = chs.get(p.nucleus).is_some_and(|c| !c.from_w);
+            if n.len() == 2 && p.coda == p.len && horn(&n[0], 'u') && horn(&n[1], 'o') && typed_u {
+                chs[p.nucleus].l.mark = Mark::None;
+            }
+        }
+        chs
+    }
+
+    fn letters(&self) -> Vec<Letter> {
+        self.normalized().iter().map(|c| c.l).collect()
+    }
+
+    fn render_normal(&self) -> String {
+        let pos = if self.tone == TONE_NONE {
+            None
+        } else {
+            syllable::tone_position(&self.letters())
+        };
+        self.normalized()
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let tone = if Some(i) == pos { self.tone } else { TONE_NONE };
+                let ch = chars::compose(c.l.base, c.l.mark, tone);
+                if c.upper { chars::to_upper(ch) } else { ch }
+            })
+            .collect()
+    }
+
+    /// Chuỗi đang hiện trên màn hình cho từ này.
+    pub fn display(&self) -> String {
+        match &self.mode {
+            Mode::Normal => self.render_normal(),
+            Mode::Literal { frozen, tail } => format!("{frozen}{tail}"),
+            Mode::Raw => self.raw.clone(),
+        }
+    }
+
+    /// Từ đã biến đổi nhưng không phải âm tiết tiếng Việt hoàn chỉnh, hoặc là từ tiếng Anh
+    /// thông dụng mà Telex biến thành chữ Việt hiếm gặp → nên trả về phím gốc.
+    pub fn should_restore(&self) -> bool {
+        self.mode == Mode::Normal
+            && self.display() != self.raw
+            && (!syllable::valid_complete(&self.letters(), self.tone)
+                || ENGLISH.contains(&self.raw.to_ascii_lowercase().as_str()))
+    }
+
+    /// Chuyển sang hiện phím gốc cho tới hết từ (phím Esc).
+    pub fn force_raw(&mut self) {
+        self.mode = Mode::Raw;
+    }
+
+    /// Dựng lại trạng thái từ chữ đang hiện (sau Backspace).
+    pub fn from_display(s: &str) -> Self {
+        let mut w = Word::new();
+        w.raw = s.to_string();
+        for c in s.chars() {
+            match chars::decompose(c) {
+                Some((base, mark, tone, upper)) => {
+                    if tone != TONE_NONE {
+                        w.tone = tone;
+                    }
+                    w.chs.push(Ch { l: Letter { base, mark }, upper, from_w: false });
+                }
+                None => {
+                    w.mode = Mode::Raw;
+                    return w;
+                }
+            }
+        }
+        if w.render_normal() != s {
+            w.mode = Mode::Literal { frozen: s.to_string(), tail: String::new() };
+        }
+        w
+    }
+
+    fn freeze(&mut self, key: char) {
+        self.mode = Mode::Literal { frozen: self.render_normal(), tail: key.to_string() };
+    }
+
+    /// Nhận 1 phím chữ cái (a–z, A–Z).
+    pub fn push(&mut self, key: char) {
+        let prev_raw = self.raw.chars().last();
+        self.raw.push(key);
+        match &mut self.mode {
+            Mode::Raw => return,
+            Mode::Literal { tail, .. } => {
+                tail.push(key);
+                return;
+            }
+            Mode::Normal => {}
+        }
+
+        let upper = key.is_uppercase();
+        let k = key.to_ascii_lowercase();
+
+        // camelCase: chữ hoa ngay sau chữ thường → là code, không bỏ dấu.
+        if upper && prev_raw.is_some_and(|p| p.is_lowercase()) {
+            self.mode = Mode::Raw;
+            return;
+        }
+
+        let before = (self.chs.clone(), self.tone);
+        if !self.apply_modifier(k, key) {
+            self.chs.push(Ch { l: Letter { base: k, mark: Mark::None }, upper, from_w: false });
+        }
+        if self.mode != Mode::Normal {
+            return;
+        }
+
+        if self.render_normal() != self.raw && !syllable::valid_prefix(&self.letters(), self.tone) {
+            let elongation = chars::is_vowel(k) && before.0.last().is_some_and(|c| c.l.base == k);
+            if elongation {
+                (self.chs, self.tone) = before;
+                self.freeze(key);
+            } else {
+                self.mode = Mode::Raw;
+            }
+        }
+    }
+
+    /// Thử dùng phím như phím bỏ dấu. Trả về true nếu phím đã được tiêu thụ.
+    fn apply_modifier(&mut self, k: char, key: char) -> bool {
+        let has_vowel = self.chs.iter().any(|c| c.l.is_vowel());
+
+        if let Some(t) = tone_of(k) {
+            if !has_vowel {
+                return false;
+            }
+            if self.tone == t {
+                self.tone = TONE_NONE;
+                self.freeze(key);
+            } else {
+                self.tone = t;
+            }
+            return true;
+        }
+
+        match k {
+            'z' if self.tone != TONE_NONE => {
+                self.tone = TONE_NONE;
+                true
+            }
+            'a' | 'e' | 'o' => self.apply_hat(k, key),
+            'd' => self.apply_bar(key),
+            'w' => self.apply_horn(key),
+            _ => false,
+        }
+    }
+
+    /// aa → â, ee → ê, oo → ô (phải gõ liền nhau).
+    fn apply_hat(&mut self, k: char, key: char) -> bool {
+        let Some(last) = self.chs.last_mut() else { return false };
+        if last.l.base != k {
+            return false;
+        }
+        if last.l.mark == Mark::Hat {
+            last.l.mark = Mark::None;
+            self.freeze(key);
+        } else {
+            last.l.mark = Mark::Hat;
+        }
+        true
+    }
+
+    /// dd → đ (chỉ ở đầu từ).
+    fn apply_bar(&mut self, key: char) -> bool {
+        if self.chs.len() != 1 || self.chs[0].l.base != 'd' {
+            return false;
+        }
+        if self.chs[0].l.mark == Mark::Bar {
+            self.chs[0].l.mark = Mark::None;
+            self.freeze(key);
+        } else {
+            self.chs[0].l.mark = Mark::Bar;
+        }
+        true
+    }
+
+    /// w → ă / ơ / ư / ươ, áp vào vần ở bất kỳ vị trí nào sau đó.
+    fn apply_horn(&mut self, key: char) -> bool {
+        let letters = self.letters();
+        let Some(p) = syllable::parse(&letters) else { return false };
+        let (s, e) = (p.nucleus, p.coda);
+        let n = &letters[s..e];
+
+        if n.is_empty() {
+            if self.chs.iter().any(|c| c.l.is_vowel()) {
+                return false;
+            }
+            let upper = key.is_uppercase();
+            self.chs.push(Ch { l: Letter { base: 'u', mark: Mark::Horn }, upper, from_w: true });
+            return true;
+        }
+
+        // "uo" → "ươ" (cả khi đã có ư hoặc ô).
+        for i in 0..n.len().saturating_sub(1) {
+            let (u, o) = (n[i], n[i + 1]);
+            let fresh = !(u.mark == Mark::Horn && o.mark == Mark::Horn);
+            if u.base == 'u'
+                && o.base == 'o'
+                && matches!(u.mark, Mark::None | Mark::Horn)
+                && matches!(o.mark, Mark::None | Mark::Hat)
+                && fresh
+            {
+                self.chs[s + i].l.mark = Mark::Horn;
+                self.chs[s + i + 1].l.mark = Mark::Horn;
+                return true;
+            }
+        }
+
+        // Đã có móc/trăng → gõ w lần nữa là hủy.
+        if n.iter().any(|l| matches!(l.mark, Mark::Horn | Mark::Breve)) {
+            self.chs.retain(|c| !c.from_w);
+            for c in &mut self.chs {
+                if matches!(c.l.mark, Mark::Horn | Mark::Breve) {
+                    c.l.mark = Mark::None;
+                }
+            }
+            self.freeze(key);
+            return true;
+        }
+
+        let find = |base: char| n.iter().position(|l| l.base == base);
+        let target = if let Some(i) = n.windows(2).position(|w| w[0].base == 'o' && w[1].base == 'a') {
+            Some((i + 1, Mark::Breve))
+        } else if let Some(i) = find('u') {
+            Some((i, Mark::Horn))
+        } else if let Some(i) = find('o') {
+            Some((i, Mark::Horn))
+        } else {
+            find('a').map(|i| (i, Mark::Breve))
+        };
+        match target {
+            Some((i, m)) => {
+                self.chs[s + i].l.mark = m;
+                true
+            }
+            None => false,
+        }
+    }
+}
