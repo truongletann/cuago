@@ -157,7 +157,13 @@ fn khoi_phuc_tieng_anh() {
 #[test]
 fn tu_tieng_anh_ngan() {
     // Từ tiếng Anh thông dụng mà Telex biến thành chữ Việt hiếm gặp → khôi phục khi hết từ.
-    check(&[("is ", "is "), ("if ", "if "), ("of ", "of "), ("or ", "or "), ("us,", "us,")]);
+    check(&[
+        ("is ", "is "),
+        ("if ", "if "),
+        ("of ", "of "),
+        ("or ", "or "),
+        ("us,", "us,"),
+    ]);
     // Viết hoa vẫn khôi phục.
     check(&[("If ", "If ")]);
     // Chưa hết từ thì vẫn hiện chữ Việt.
@@ -177,7 +183,11 @@ fn keo_dai_chu() {
 
 #[test]
 fn smart_bypass_camel_case() {
-    check(&[("myVar", "myVar"), ("userId", "userId"), ("getString", "getString")]);
+    check(&[
+        ("myVar", "myVar"),
+        ("userId", "userId"),
+        ("getString", "getString"),
+    ]);
 }
 
 #[test]

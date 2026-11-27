@@ -1,5 +1,7 @@
 //! Engine: nhận phím, trả về việc cần làm trên màn hình (xóa N ký tự, gõ chuỗi X).
 
+use std::collections::HashMap;
+
 use crate::word::Word;
 
 /// Việc tầng hệ điều hành cần làm sau mỗi phím.
@@ -17,7 +19,11 @@ pub struct Action {
 
 impl Action {
     fn pass() -> Self {
-        Action { delete: 0, insert: String::new(), pass: true }
+        Action {
+            delete: 0,
+            insert: String::new(),
+            pass: true,
+        }
     }
 }
 
@@ -26,6 +32,9 @@ pub struct Engine {
     word: Word,
     /// Những gì engine tin là đang hiện trên màn hình cho từ hiện tại.
     shown: String,
+    /// Phần chữ đã chốt trên màn hình kể từ khoảng trắng gần nhất (để khớp macro như "@@").
+    token: String,
+    macros: HashMap<String, String>,
 }
 
 impl Default for Engine {
@@ -36,7 +45,11 @@ impl Default for Engine {
 
 /// Tính Action đưa màn hình từ `old` sang `new` (giữ phần đầu chung).
 fn diff(old: &str, new: &str) -> Action {
-    let common = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
+    let common = old
+        .chars()
+        .zip(new.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
     Action {
         delete: old.chars().count() - common,
         insert: new.chars().skip(common).collect(),
@@ -46,11 +59,26 @@ fn diff(old: &str, new: &str) -> Action {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { word: Word::new(), shown: String::new() }
+        Engine {
+            word: Word::new(),
+            shown: String::new(),
+            token: String::new(),
+            macros: HashMap::new(),
+        }
+    }
+
+    /// Đặt danh sách gõ tắt: cụm chữ → nội dung bung ra khi gõ Space/Enter/Tab.
+    pub fn set_macros(&mut self, macros: HashMap<String, String>) {
+        self.macros = macros;
     }
 
     /// Xóa bộ đệm (click chuột, phím điều hướng, phím tắt...).
     pub fn reset(&mut self) {
+        self.end_word();
+        self.token.clear();
+    }
+
+    fn end_word(&mut self) {
         self.word = Word::new();
         self.shown.clear();
     }
@@ -60,36 +88,63 @@ impl Engine {
         &self.shown
     }
 
-    /// Phím ký tự in được.
+    /// Phím ký tự in được. Ký tự không phải chữ cái (Space, Enter, Tab, số, dấu câu)
+    /// kết thúc từ hiện tại.
     pub fn press(&mut self, c: char) -> Action {
         if !c.is_ascii_alphabetic() {
-            return self.commit();
+            return self.commit(c);
         }
         self.word.push(c);
         let new = self.word.display();
         let mut expected = self.shown.clone();
         expected.push(c);
-        let action = if new == expected { Action::pass() } else { diff(&self.shown, &new) };
+        let action = if new == expected {
+            Action::pass()
+        } else {
+            diff(&self.shown, &new)
+        };
         self.shown = new;
         action
     }
 
-    /// Kết thúc từ (Space, dấu câu, số...): khôi phục tiếng Anh nếu cần, rồi cho phím đi.
-    fn commit(&mut self) -> Action {
-        let action = if self.word.should_restore() {
-            let mut a = diff(&self.shown, self.word.raw());
-            a.pass = true;
-            a
+    /// Kết thúc từ: khôi phục tiếng Anh nếu cần, bung macro nếu gõ khoảng trắng, rồi cho phím đi.
+    fn commit(&mut self, c: char) -> Action {
+        let restore = self.word.should_restore();
+        let word = if restore {
+            self.word.raw().to_string()
         } else {
-            Action::pass()
+            self.shown.clone()
         };
-        self.reset();
+        let full = format!("{}{word}", self.token);
+
+        let action = match self.macros.get(&full) {
+            Some(expansion) if c.is_whitespace() => Action {
+                delete: self.token.chars().count() + self.shown.chars().count(),
+                insert: expansion.clone(),
+                pass: true,
+            },
+            _ if restore => {
+                let mut a = diff(&self.shown, &word);
+                a.pass = true;
+                a
+            }
+            _ => Action::pass(),
+        };
+        self.end_word();
+        if c.is_whitespace() {
+            self.token.clear();
+        } else {
+            self.token = full;
+            self.token.push(c);
+        }
         action
     }
 
     pub fn backspace(&mut self) -> Action {
         if self.shown.pop().is_some() {
             self.word = Word::from_display(&self.shown);
+        } else {
+            self.token.pop();
         }
         Action::pass()
     }

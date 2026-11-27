@@ -1,0 +1,153 @@
+//! Icon V/E trên khay hệ thống + menu chuột phải.
+
+use std::ptr::null_mut;
+
+use windows_sys::Win32::Foundation::{HINSTANCE, HWND, POINT};
+use windows_sys::Win32::UI::Shell::{
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, GetCursorPos, GetSystemMetrics,
+    HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+    RegisterClassW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WNDCLASSW, WNDPROC,
+};
+
+use super::wide;
+
+/// Message khay gửi về cửa sổ ẩn khi người dùng click icon.
+pub const WM_TRAY: u32 = WM_APP + 1;
+pub const CMD_TOGGLE: i32 = 1;
+pub const CMD_QUIT: i32 = 2;
+
+const ICON_V: u16 = 2;
+const ICON_E: u16 = 3;
+
+#[derive(Clone, Copy)]
+pub struct Tray {
+    pub hwnd: HWND,
+    icon_v: HICON,
+    icon_e: HICON,
+}
+
+fn load_icon(module: HINSTANCE, id: u16) -> HICON {
+    // SAFETY: GetSystemMetrics không có tiền điều kiện.
+    let (cx, cy) = unsafe { (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)) };
+    // SAFETY: `module` là module hiện tại; id là resource ICON có trong cua.rc
+    // (MAKEINTRESOURCE: id nhỏ ép thành con trỏ).
+    unsafe {
+        LoadImageW(
+            module,
+            id as usize as *const u16,
+            IMAGE_ICON,
+            cx,
+            cy,
+            LR_DEFAULTCOLOR,
+        )
+    }
+}
+
+impl Tray {
+    pub fn create(module: HINSTANCE, wndproc: WNDPROC) -> Option<Tray> {
+        let class = wide("cua-tray");
+        let wc = WNDCLASSW {
+            lpfnWndProc: wndproc,
+            hInstance: module,
+            lpszClassName: class.as_ptr(),
+            // SAFETY: WNDCLASSW là POD; các trường còn lại để 0 là hợp lệ.
+            ..unsafe { std::mem::zeroed() }
+        };
+        // SAFETY: `wc` hợp lệ, `class` sống tới hết hàm (Windows sao chép tên lớp).
+        unsafe { RegisterClassW(&wc) };
+        // SAFETY: lớp vừa đăng ký; cửa sổ ẩn (không WS_VISIBLE), chỉ để nhận message khay.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                module,
+                null_mut(),
+            )
+        };
+        if hwnd.is_null() {
+            return None;
+        }
+        Some(Tray {
+            hwnd,
+            icon_v: load_icon(module, ICON_V),
+            icon_e: load_icon(module, ICON_E),
+        })
+    }
+
+    fn data(&self, vietnamese: bool) -> NOTIFYICONDATAW {
+        // SAFETY: NOTIFYICONDATAW là POD, khởi tạo 0 hợp lệ.
+        let mut d: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
+        d.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
+        d.hWnd = self.hwnd;
+        d.uID = 1;
+        d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        d.uCallbackMessage = WM_TRAY;
+        d.hIcon = if vietnamese { self.icon_v } else { self.icon_e };
+        let tip = if vietnamese {
+            "cua — Tiếng Việt (Ctrl+Shift)"
+        } else {
+            "cua — English (Ctrl+Shift)"
+        };
+        for (dst, src) in d.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
+            *dst = src;
+        }
+        d
+    }
+
+    pub fn add(&self, vietnamese: bool) {
+        // SAFETY: `data` trả về struct hợp lệ, Windows chỉ đọc trong lời gọi.
+        unsafe { Shell_NotifyIconW(NIM_ADD, &self.data(vietnamese)) };
+    }
+
+    pub fn set(&self, vietnamese: bool) {
+        // SAFETY: như `add`.
+        unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data(vietnamese)) };
+    }
+
+    pub fn remove(&self) {
+        // SAFETY: như `add`.
+        unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data(true)) };
+    }
+
+    /// Hiện menu chuột phải, trả về lệnh được chọn (0 nếu đóng menu).
+    pub fn menu(&self, vietnamese: bool) -> i32 {
+        let toggle = wide("Tiếng Việt\tCtrl+Shift");
+        let quit = wide("Thoát cua");
+        // SAFETY: tạo/hủy menu cục bộ; chuỗi sống tới hết hàm; hwnd là cửa sổ khay của ta.
+        unsafe {
+            let menu = CreatePopupMenu();
+            let flags = MF_STRING | if vietnamese { MF_CHECKED } else { 0 };
+            AppendMenuW(menu, flags, CMD_TOGGLE as usize, toggle.as_ptr());
+            AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
+            AppendMenuW(menu, MF_STRING, CMD_QUIT as usize, quit.as_ptr());
+            let mut pt = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut pt);
+            // Bắt buộc để menu tự đóng khi click ra ngoài.
+            SetForegroundWindow(self.hwnd);
+            let cmd = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                pt.x,
+                pt.y,
+                0,
+                self.hwnd,
+                null_mut(),
+            );
+            DestroyMenu(menu);
+            cmd
+        }
+    }
+}

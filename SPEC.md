@@ -29,14 +29,14 @@
 - **Chống nuốt chữ & lặp chữ:** Xử lý triệt để lỗi nhảy con trỏ/lặp ký tự trên thanh địa chỉ Chrome/Edge, VS Code, IntelliJ, Excel (tham khảo Smart Visual Backspace từ cay).
 - **Smart Bypass & Auto Restore:**
   - Tự nhận diện camelCase, snake_case, cú pháp code để ngừng bỏ dấu.
-  - Tự khôi phục từ tiếng Anh khi nhấn Space nếu lỡ bị biến dạng.
+  - Tự khôi phục từ tiếng Anh khi nhấn Space nếu lỡ bị biến dạng. Dựa trên luật âm vị (không dùng từ điển): từ đã biến đổi mà không phải âm tiết tiếng Việt hợp lệ thì trả về phím gốc (`text`, `class`, `return`). Thêm danh sách nhỏ từ Anh ra chữ Việt hiếm gặp: `is`, `if`, `of`, `or`, `us`. Giới hạn chấp nhận: từ Anh trùng chữ Việt thật (`this` → thí, `mix` → Mĩ, `as` → á) không khôi phục — dùng `Esc`.
   - Không cản trở teencode hoặc kéo dài chữ (`trờiiiiiiii`).
 - **Reset buffer thông minh:** Tự động xóa bộ đệm từ đang gõ khi click chuột (bắt qua mouse hook `WH_MOUSE_LL`), nhấn phím điều hướng (Arrow, Home, End, Tab, Enter) hoặc tổ hợp phím tắt (Ctrl/Win + phím).
-- **Per-App State:** Tự động nhớ hoặc chuyển chế độ Anh–Việt theo ứng dụng đang focus (ví dụ: mặc định Tiếng Anh ở Terminal/VS Code, Tiếng Việt ở Chrome/Slack/Zalo).
+- **Per-App State:** Tự động nhớ hoặc chuyển chế độ Anh–Việt theo ứng dụng đang focus (ví dụ: mặc định Tiếng Anh ở Terminal/VS Code, Tiếng Việt ở Chrome/Slack/Zalo). Nhận diện app theo tên file thực thi (`code.exe`). Lựa chọn của người dùng được nhớ trong phiên chạy; mặc định lâu dài đặt ở mục `[apps]` của config.
 - **Phím tắt:**
   - Chuyển Anh/Việt: `Ctrl + Shift` (Windows; macOS sau này là `Cmd + Shift`). **Chỉ kích hoạt khi nhả phím** và giữa lúc nhấn–nhả không có phím nào khác, để không xung đột với `Ctrl+Shift+P/F/K…`. v1 không cho đổi tổ hợp.
   - Tạm tắt bỏ dấu cho từ hiện tại: nhấn `Esc` (phím `Esc` vẫn được chuyển tiếp cho app). Không dùng "giữ Shift" vì xung đột với gõ chữ hoa.
-- **Gõ tắt (Macro):** Đọc danh sách gõ tắt cơ bản (ví dụ `@@` → email) từ 1 file TOML siêu gọn (tùy chọn, không có file vẫn chạy bình thường).
+- **Gõ tắt (Macro):** Đọc danh sách gõ tắt cơ bản (ví dụ `@@` → email) từ 1 file TOML siêu gọn (tùy chọn, không có file vẫn chạy bình thường). File: `%APPDATA%\cua\config.toml`, mục `[macros]`. Macro bung khi gõ Space/Enter/Tab ngay sau cụm khớp chính xác (phân biệt hoa thường); dấu câu không kích hoạt.
 
 ## 4. Giao diện, Cài đặt, Gỡ bỏ & Cập nhật (CLI-first)
 

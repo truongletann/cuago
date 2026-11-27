@@ -1,5 +1,10 @@
 //! `cua` — bộ gõ Telex cho lập trình viên.
 
+// Không mở cửa sổ console khi chạy nền; lệnh CLI tự gắn vào console của terminal cha.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod apps;
+mod install;
 mod keys;
 #[cfg(windows)]
 mod win;
@@ -10,18 +15,20 @@ const HELP: &str = "\
 cua — bộ gõ Telex cho lập trình viên
 
 Cách dùng:
-  cua              chạy bộ gõ
-  cua --debug      chạy và in phím bắt được, bộ đệm, số Backspace gửi đi
-  cua install      đăng ký chạy cùng Windows
-  cua uninstall [--all]
-  cua update
+  cua                    chạy bộ gõ (icon V/E ở khay hệ thống)
+  cua --debug            chạy và in phím bắt được, bộ đệm, số Backspace gửi đi
+  cua install            đăng ký chạy cùng Windows (hỏi quyền Admin 1 lần)
+  cua uninstall          gỡ khởi động cùng Windows, dừng cua
+  cua uninstall --all    như trên + xóa cấu hình và chính file cua.exe
+  cua update             cập nhật bản mới
   cua --version
+
+Cấu hình (tùy chọn): %APPDATA%\\cua\\config.toml
 ";
 
 enum Cmd {
     Run { debug: bool },
     Install,
-    #[allow(dead_code)] // dùng khi làm lệnh uninstall
     Uninstall { all: bool },
     Update,
     Help,
@@ -38,7 +45,7 @@ fn parse() -> Result<Cmd, lexopt::Error> {
             (Long("all"), Cmd::Uninstall { .. }) => Cmd::Uninstall { all: true },
             (Long("help") | Short('h'), _) => Cmd::Help,
             (Long("version") | Short('V'), _) => Cmd::Version,
-            (Value(v), Cmd::Run { .. }) => match v.to_str() {
+            (Value(v), Cmd::Run { debug: false }) => match v.to_str() {
                 Some("install") => Cmd::Install,
                 Some("uninstall") => Cmd::Uninstall { all: false },
                 Some("update") => Cmd::Update,
@@ -51,6 +58,9 @@ fn parse() -> Result<Cmd, lexopt::Error> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    win::attach_console();
+
     let cmd = match parse() {
         Ok(c) => c,
         Err(e) => {
@@ -58,21 +68,23 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match cmd {
-        Cmd::Help => print!("{HELP}"),
-        Cmd::Version => println!("cua {}", env!("CARGO_PKG_VERSION")),
-        Cmd::Run { debug } => return run(debug),
-        Cmd::Install | Cmd::Uninstall { all: _ } | Cmd::Update => {
-            eprintln!("lệnh này chưa được làm trong bản hiện tại");
-            return ExitCode::FAILURE;
+    let result = match cmd {
+        Cmd::Help => {
+            print!("{HELP}");
+            Ok(())
         }
-    }
-    ExitCode::SUCCESS
-}
-
-#[cfg(windows)]
-fn run(debug: bool) -> ExitCode {
-    match win::run(debug) {
+        Cmd::Version => {
+            println!("cua {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        Cmd::Run { debug } => run(debug),
+        Cmd::Install => install(),
+        Cmd::Uninstall { all } => uninstall(all),
+        Cmd::Update => Err(
+            "lệnh update chưa có: cần chốt repo GitHub phát hành và khóa ký bản cập nhật".into(),
+        ),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("lỗi: {e}");
@@ -81,8 +93,42 @@ fn run(debug: bool) -> ExitCode {
     }
 }
 
+#[cfg(windows)]
+fn load_config() -> Result<cua_core::Config, String> {
+    let path = win::setup::config_dir()?.join("config.toml");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => cua_core::Config::parse(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(cua_core::Config::default()),
+        Err(e) => Err(format!("không đọc được {}: {e}", path.display())),
+    }
+}
+
+#[cfg(windows)]
+fn run(debug: bool) -> Result<(), String> {
+    win::run(debug, load_config()?)
+}
+
+#[cfg(windows)]
+fn install() -> Result<(), String> {
+    win::setup::install()
+}
+
+#[cfg(windows)]
+fn uninstall(all: bool) -> Result<(), String> {
+    win::setup::uninstall(all)
+}
+
 #[cfg(not(windows))]
-fn run(_debug: bool) -> ExitCode {
-    eprintln!("cua v1 chỉ hỗ trợ Windows");
-    ExitCode::FAILURE
+fn run(_debug: bool) -> Result<(), String> {
+    Err("cua v1 chỉ hỗ trợ Windows".into())
+}
+
+#[cfg(not(windows))]
+fn install() -> Result<(), String> {
+    run(false)
+}
+
+#[cfg(not(windows))]
+fn uninstall(_all: bool) -> Result<(), String> {
+    run(false)
 }

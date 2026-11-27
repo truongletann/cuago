@@ -47,7 +47,12 @@ fn tone_of(key: char) -> Option<u8> {
 
 impl Word {
     pub fn new() -> Self {
-        Word { chs: Vec::new(), tone: TONE_NONE, raw: String::new(), mode: Mode::Normal }
+        Word {
+            chs: Vec::new(),
+            tone: TONE_NONE,
+            raw: String::new(),
+            mode: Mode::Normal,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -129,7 +134,11 @@ impl Word {
                     if tone != TONE_NONE {
                         w.tone = tone;
                     }
-                    w.chs.push(Ch { l: Letter { base, mark }, upper, from_w: false });
+                    w.chs.push(Ch {
+                        l: Letter { base, mark },
+                        upper,
+                        from_w: false,
+                    });
                 }
                 None => {
                     w.mode = Mode::Raw;
@@ -138,13 +147,19 @@ impl Word {
             }
         }
         if w.render_normal() != s {
-            w.mode = Mode::Literal { frozen: s.to_string(), tail: String::new() };
+            w.mode = Mode::Literal {
+                frozen: s.to_string(),
+                tail: String::new(),
+            };
         }
         w
     }
 
     fn freeze(&mut self, key: char) {
-        self.mode = Mode::Literal { frozen: self.render_normal(), tail: key.to_string() };
+        self.mode = Mode::Literal {
+            frozen: self.render_normal(),
+            tail: key.to_string(),
+        };
     }
 
     /// Nhận 1 phím chữ cái (a–z, A–Z).
@@ -171,7 +186,14 @@ impl Word {
 
         let before = (self.chs.clone(), self.tone);
         if !self.apply_modifier(k, key) {
-            self.chs.push(Ch { l: Letter { base: k, mark: Mark::None }, upper, from_w: false });
+            self.chs.push(Ch {
+                l: Letter {
+                    base: k,
+                    mark: Mark::None,
+                },
+                upper,
+                from_w: false,
+            });
         }
         if self.mode != Mode::Normal {
             return;
@@ -219,7 +241,9 @@ impl Word {
 
     /// aa → â, ee → ê, oo → ô (phải gõ liền nhau).
     fn apply_hat(&mut self, k: char, key: char) -> bool {
-        let Some(last) = self.chs.last_mut() else { return false };
+        let Some(last) = self.chs.last_mut() else {
+            return false;
+        };
         if last.l.base != k {
             return false;
         }
@@ -249,7 +273,9 @@ impl Word {
     /// w → ă / ơ / ư / ươ, áp vào vần ở bất kỳ vị trí nào sau đó.
     fn apply_horn(&mut self, key: char) -> bool {
         let letters = self.letters();
-        let Some(p) = syllable::parse(&letters) else { return false };
+        let Some(p) = syllable::parse(&letters) else {
+            return false;
+        };
         let (s, e) = (p.nucleus, p.coda);
         let n = &letters[s..e];
 
@@ -258,7 +284,14 @@ impl Word {
                 return false;
             }
             let upper = key.is_uppercase();
-            self.chs.push(Ch { l: Letter { base: 'u', mark: Mark::Horn }, upper, from_w: true });
+            self.chs.push(Ch {
+                l: Letter {
+                    base: 'u',
+                    mark: Mark::Horn,
+                },
+                upper,
+                from_w: true,
+            });
             return true;
         }
 
@@ -291,7 +324,10 @@ impl Word {
         }
 
         let find = |base: char| n.iter().position(|l| l.base == base);
-        let target = if let Some(i) = n.windows(2).position(|w| w[0].base == 'o' && w[1].base == 'a') {
+        let target = if let Some(i) = n
+            .windows(2)
+            .position(|w| w[0].base == 'o' && w[1].base == 'a')
+        {
             Some((i + 1, Mark::Breve))
         } else if let Some(i) = find('u') {
             Some((i, Mark::Horn))

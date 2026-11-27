@@ -36,7 +36,8 @@ pub fn parse(ls: &[Letter]) -> Option<Parts> {
         let first = ls[0].base;
         let next = ls[1];
         let after_is_vowel = ls.get(2).is_some_and(|l| l.is_vowel());
-        if (first == 'q' && next.base == 'u') || (first == 'g' && next.base == 'i' && after_is_vowel)
+        if (first == 'q' && next.base == 'u')
+            || (first == 'g' && next.base == 'i' && after_is_vowel)
         {
             i = 2;
         }
@@ -49,7 +50,11 @@ pub fn parse(ls: &[Letter]) -> Option<Parts> {
     if ls[coda..].iter().any(|l| l.is_vowel()) {
         return None;
     }
-    Some(Parts { nucleus, coda, len: ls.len() })
+    Some(Parts {
+        nucleus,
+        coda,
+        len: ls.len(),
+    })
 }
 
 /// Vị trí đặt dấu thanh theo kiểu cũ (hòa, thủy, khỏe).
@@ -80,15 +85,60 @@ const FINALS: &[&str] = &["", "c", "ch", "m", "n", "ng", "nh", "p", "t"];
 
 /// Vần hợp lệ: (vần, yêu cầu phụ âm cuối). 'F' = bắt buộc có, 'N' = không được có, 'E' = tùy.
 const NUCLEI: &[(&str, char)] = &[
-    ("a", 'E'), ("ă", 'F'), ("â", 'F'), ("e", 'E'), ("ê", 'E'), ("i", 'E'), ("o", 'E'),
-    ("ô", 'E'), ("ơ", 'E'), ("u", 'E'), ("ư", 'E'), ("y", 'E'),
-    ("ai", 'N'), ("ao", 'N'), ("au", 'N'), ("ay", 'N'), ("âu", 'N'), ("ây", 'N'), ("eo", 'N'),
-    ("êu", 'N'), ("ia", 'N'), ("iê", 'F'), ("iu", 'N'), ("oa", 'E'), ("oă", 'F'), ("oe", 'E'),
-    ("oi", 'N'), ("oo", 'F'), ("ôi", 'N'), ("ơi", 'N'), ("ua", 'N'), ("uâ", 'F'), ("uê", 'E'),
-    ("ui", 'N'), ("uô", 'F'), ("uơ", 'N'), ("uy", 'E'), ("ưa", 'N'), ("ưi", 'N'), ("ưu", 'N'),
-    ("ươ", 'F'), ("yê", 'F'),
-    ("iêu", 'N'), ("yêu", 'N'), ("oai", 'N'), ("oay", 'N'), ("oeo", 'N'), ("uây", 'N'),
-    ("uôi", 'N'), ("uya", 'N'), ("uyê", 'F'), ("uyu", 'N'), ("ươi", 'N'), ("ươu", 'N'),
+    ("a", 'E'),
+    ("ă", 'F'),
+    ("â", 'F'),
+    ("e", 'E'),
+    ("ê", 'E'),
+    ("i", 'E'),
+    ("o", 'E'),
+    ("ô", 'E'),
+    ("ơ", 'E'),
+    ("u", 'E'),
+    ("ư", 'E'),
+    ("y", 'E'),
+    ("ai", 'N'),
+    ("ao", 'N'),
+    ("au", 'N'),
+    ("ay", 'N'),
+    ("âu", 'N'),
+    ("ây", 'N'),
+    ("eo", 'N'),
+    ("êu", 'N'),
+    ("ia", 'N'),
+    ("iê", 'F'),
+    ("iu", 'N'),
+    ("oa", 'E'),
+    ("oă", 'F'),
+    ("oe", 'E'),
+    ("oi", 'N'),
+    ("oo", 'F'),
+    ("ôi", 'N'),
+    ("ơi", 'N'),
+    ("ua", 'N'),
+    ("uâ", 'F'),
+    ("uê", 'E'),
+    ("ui", 'N'),
+    ("uô", 'F'),
+    ("uơ", 'N'),
+    ("uy", 'E'),
+    ("ưa", 'N'),
+    ("ưi", 'N'),
+    ("ưu", 'N'),
+    ("ươ", 'F'),
+    ("yê", 'F'),
+    ("iêu", 'N'),
+    ("yêu", 'N'),
+    ("oai", 'N'),
+    ("oay", 'N'),
+    ("oeo", 'N'),
+    ("uây", 'N'),
+    ("uôi", 'N'),
+    ("uya", 'N'),
+    ("uyê", 'F'),
+    ("uyu", 'N'),
+    ("ươi", 'N'),
+    ("ươu", 'N'),
 ];
 
 fn render(ls: &[Letter]) -> String {
@@ -130,7 +180,9 @@ pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
         return false;
     }
     if fin.is_empty() {
-        return NUCLEI.iter().any(|(n, _)| loose_prefix(nucleus, &letters_of(n)));
+        return NUCLEI
+            .iter()
+            .any(|(n, _)| loose_prefix(nucleus, &letters_of(n)));
     }
     let nucleus_ok = NUCLEI.iter().any(|(n, req)| {
         let w = letters_of(n);

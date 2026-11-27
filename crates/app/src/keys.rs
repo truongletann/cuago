@@ -60,13 +60,8 @@ pub struct Mods {
 pub fn is_modifier(v: u32) -> bool {
     matches!(
         v,
-        vk::SHIFT
-            | vk::CONTROL
-            | vk::MENU
-            | vk::CAPITAL
-            | vk::LWIN
-            | vk::RWIN
-            | vk::LSHIFT..=vk::RMENU
+        vk::SHIFT | vk::CONTROL | vk::MENU | vk::CAPITAL | vk::LWIN | vk::RWIN | vk::LSHIFT
+            ..=vk::RMENU
     )
 }
 
@@ -80,7 +75,11 @@ pub fn classify(v: u32, m: Mods) -> Kind {
     match v {
         vk::KEY_A..=vk::KEY_Z => {
             let c = char::from(b'a' + (v - vk::KEY_A) as u8);
-            Kind::Letter(if m.shift != m.caps { c.to_ascii_uppercase() } else { c })
+            Kind::Letter(if m.shift != m.caps {
+                c.to_ascii_uppercase()
+            } else {
+                c
+            })
         }
         vk::BACK => Kind::Backspace,
         vk::ESCAPE => Kind::Escape,
@@ -131,19 +130,54 @@ impl ToggleDetector {
 mod tests {
     use super::*;
 
-    const NONE: Mods = Mods { shift: false, caps: false, command: false };
+    const NONE: Mods = Mods {
+        shift: false,
+        caps: false,
+        command: false,
+    };
 
     #[test]
     fn chu_cai_hoa_thuong() {
         assert_eq!(classify(vk::KEY_A, NONE), Kind::Letter('a'));
-        assert_eq!(classify(vk::KEY_Z, Mods { shift: true, ..NONE }), Kind::Letter('Z'));
-        assert_eq!(classify(vk::KEY_A + 3, Mods { caps: true, ..NONE }), Kind::Letter('D'));
-        assert_eq!(classify(vk::KEY_A + 3, Mods { caps: true, shift: true, ..NONE }), Kind::Letter('d'));
+        assert_eq!(
+            classify(
+                vk::KEY_Z,
+                Mods {
+                    shift: true,
+                    ..NONE
+                }
+            ),
+            Kind::Letter('Z')
+        );
+        assert_eq!(
+            classify(vk::KEY_A + 3, Mods { caps: true, ..NONE }),
+            Kind::Letter('D')
+        );
+        assert_eq!(
+            classify(
+                vk::KEY_A + 3,
+                Mods {
+                    caps: true,
+                    shift: true,
+                    ..NONE
+                }
+            ),
+            Kind::Letter('d')
+        );
     }
 
     #[test]
     fn phim_tat_va_dieu_huong_reset() {
-        assert_eq!(classify(vk::KEY_A, Mods { command: true, ..NONE }), Kind::Reset);
+        assert_eq!(
+            classify(
+                vk::KEY_A,
+                Mods {
+                    command: true,
+                    ..NONE
+                }
+            ),
+            Kind::Reset
+        );
         assert_eq!(classify(0x25, NONE), Kind::Reset); // Left
         assert_eq!(classify(vk::DELETE, NONE), Kind::Reset);
     }
