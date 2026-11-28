@@ -134,6 +134,9 @@ pub fn install() -> Result<(), String> {
     let _ = std::fs::remove_file(&xml);
     result?;
     run("schtasks", &["/Run", "/TN", TASK_NAME])?;
+    if let Err(e) = super::user_path::add(&dir.to_string_lossy()) {
+        eprintln!("cảnh báo: không thêm được vào PATH ({e}); dùng đường dẫn đầy đủ tới cua.exe");
+    }
     println!("Đã cài vào {}", target.display());
     Ok(())
 }
@@ -168,6 +171,7 @@ pub fn uninstall(all: bool) -> Result<(), String> {
 
     // Không xóa được file .exe đang chạy: nhờ cmd xóa sau khi tiến trình này thoát.
     let dir = install_dir()?;
+    let _ = super::user_path::remove(&dir.to_string_lossy());
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let script = format!(
         "ping -n 3 127.0.0.1 >nul & rmdir /S /Q \"{}\" & del /F /Q \"{}\"",

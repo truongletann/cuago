@@ -45,9 +45,52 @@ pub fn task_xml(exe: &str, user: &str) -> String {
     )
 }
 
+fn same_dir(a: &str, b: &str) -> bool {
+    a.trim()
+        .trim_end_matches('\\')
+        .eq_ignore_ascii_case(b.trim().trim_end_matches('\\'))
+}
+
+/// PATH sau khi thêm `dir` (None nếu đã có sẵn, không cần ghi lại).
+pub fn path_with(path: &str, dir: &str) -> Option<String> {
+    if path.split(';').any(|p| same_dir(p, dir)) {
+        return None;
+    }
+    let base = path.trim_end_matches(';');
+    Some(if base.is_empty() {
+        dir.to_string()
+    } else {
+        format!("{base};{dir}")
+    })
+}
+
+/// PATH sau khi bỏ `dir` (None nếu vốn không có).
+pub fn path_without(path: &str, dir: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split(';').collect();
+    let kept: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|p| !same_dir(p, dir))
+        .collect();
+    (kept.len() != parts.len()).then(|| kept.join(";"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn them_bot_thu_muc_trong_path() {
+        let dir = r"C:\Users\a\AppData\Local\Programs\cua";
+        assert_eq!(path_with("", dir).as_deref(), Some(dir));
+        assert_eq!(path_with(r"C:\bin;", dir), Some(format!(r"C:\bin;{dir}")));
+        // Đã có (khác hoa thường / có dấu \ cuối) thì không thêm lần nữa.
+        let upper = format!(r"C:\bin;{}\", dir.to_uppercase());
+        assert_eq!(path_with(&upper, dir), None);
+        let full = format!(r"C:\bin;{dir};D:\x");
+        assert_eq!(path_without(&full, dir).as_deref(), Some(r"C:\bin;D:\x"));
+        assert_eq!(path_without(r"C:\bin", dir), None);
+    }
 
     #[test]
     fn xml_co_du_cau_hinh_quan_trong() {

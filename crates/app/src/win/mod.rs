@@ -5,6 +5,7 @@ mod foreground;
 mod inject;
 pub mod setup;
 mod tray;
+mod user_path;
 
 use std::cell::RefCell;
 use std::ptr::null_mut;

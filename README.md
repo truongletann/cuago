@@ -1,47 +1,195 @@
-<p align="center"><img src="assets/logo.png" width="96" alt="cua"></p>
+<p align="center">
+  <img src="assets/logo.png" width="112" alt="cua logo">
+</p>
 
-# cua
+<h1 align="center">cua</h1>
 
-Bộ gõ tiếng Việt **chỉ Telex**, viết bằng Rust, 1 file `.exe` (~400KB) cho lập trình viên. Windows 10/11.
+<p align="center">
+  <b>Bộ gõ Telex siêu nhẹ cho lập trình viên — viết bằng Rust, 1 file <code>.exe</code>, không cần cài đặt rườm rà.</b>
+</p>
 
-- Chữ hiện thẳng, không gạch chân; chống nuốt/lặp chữ trên thanh địa chỉ Chrome/Edge.
-- Bỏ dấu tự do (`tieesng`, `tieengs` → tiếng), `w` sau vần (`luuw` → lưu), đặt dấu kiểu cũ (hòa, thủy).
-- Tự trả từ tiếng Anh về nguyên văn (`text`, `class`, `return`), không đụng `camelCase`, cho kéo dài chữ (`trờiiii`).
-- Nhớ Anh/Việt theo từng app, kể cả sau khi khởi động lại (mặc định tiếng Anh ở terminal/IDE; bấm Ctrl+Shift trong app nào thì app đó nhớ lựa chọn mới).
+<p align="center">
+  <a href="https://github.com/truongletann/cuago/releases/latest"><img src="https://img.shields.io/github/v/release/truongletann/cuago?style=for-the-badge&color=FF6A3D&label=phiên%20bản" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/Rust-100%25-B7410E?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1FA99A?style=for-the-badge" alt="MIT"></a>
+</p>
 
-## Dùng
+---
+
+## Vì sao có `cua`?
+
+Bộ gõ tiếng Việt quen thuộc hay "phá" lúc viết code: biến `camelCase` bị bỏ dấu, gõ `return` thành `rể…`, thanh địa chỉ Chrome nuốt chữ, terminal lặp ký tự. `cua` sinh ra để **gõ tiếng Việt khi cần và tránh đường khi đang code**.
+
+- 🪶 **Siêu nhẹ** — 1 file `cua.exe` khoảng 400 KB, không chạy dịch vụ nền thừa.
+- ⌨️ **Chỉ Telex, gõ thẳng** — chữ hiện ngay, không gạch chân, không khung gợi ý.
+- 🧠 **Hiểu code** — tự trả từ tiếng Anh về nguyên văn (`text`, `class`, `return`, `is`, `if`), không đụng `camelCase`, cho phép kéo dài chữ (`trờiiii`).
+- 🗂️ **Nhớ theo từng app** — mặc định tiếng Anh trong terminal/IDE, tiếng Việt ở trình duyệt/chat; bạn đổi ở app nào, `cua` nhớ cho app đó (kể cả sau khi khởi động lại).
+- 🛡️ **Không nuốt/lặp chữ** — xử lý riêng thanh địa chỉ Chrome/Edge và Notepad Windows 11.
+- 🔒 **Gõ được trong app chạy Admin** (Terminal Admin, Task Manager) khi cài bằng `cua install`.
+- 🧰 **CLI-first** — `install`, `uninstall --all`, `--debug`; không có cửa sổ cài đặt phức tạp.
+
+## 🚀 Cài đặt
+
+### Cách 1 — một dòng lệnh (khuyên dùng)
+
+Mở **PowerShell** và dán:
 
 ```powershell
-cua install            # chạy cùng Windows (hỏi quyền Admin 1 lần), bắt đầu chạy luôn
-cua uninstall --all    # gỡ sạch: dừng, bỏ khởi động cùng Windows, xóa cấu hình và file exe
-cua --debug            # in phím bắt được, bộ đệm, số Backspace gửi đi
+irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps1 | iex
 ```
 
-| Phím | Tác dụng |
+Script tải `cua.exe` bản mới nhất rồi chạy `cua install`. Windows hỏi quyền Admin **một lần** (để `cua` gõ được cả trong app chạy Admin) — bấm **Yes**. Xong là icon **V** hiện ở khay hệ thống và `cua` tự chạy mỗi lần đăng nhập.
+
+### Cách 2 — tải thủ công
+
+1. Tải [`cua.exe`](https://github.com/truongletann/cuago/releases/latest/download/cua.exe) từ trang [Releases](https://github.com/truongletann/cuago/releases/latest).
+2. Mở PowerShell ở thư mục chứa file, chạy:
+
+   ```powershell
+   .\cua.exe install
+   ```
+
+> [!NOTE]
+> `cua.exe` chưa được ký số nên lần đầu Windows SmartScreen có thể cảnh báo. Chọn **More info → Run anyway**. Mã nguồn công khai ở repo này, bạn có thể tự build (xem [Phát triển](#-phát-triển)).
+
+> [!TIP]
+> Chỉ muốn thử, chưa muốn cài? Chạy thẳng `.\cua.exe` — tắt bằng chuột phải icon khay → **Thoát cua**.
+
+### Gỡ cài đặt
+
+```powershell
+cua uninstall          # dừng cua + bỏ khởi động cùng Windows (giữ cấu hình)
+cua uninstall --all    # gỡ sạch: thêm xóa cấu hình và chính file cua.exe
+```
+
+Nếu `cua` không có trong PATH, dùng đường dẫn đầy đủ: `%LOCALAPPDATA%\Programs\cua\cua.exe uninstall --all`.
+
+## 📖 Hướng dẫn dùng
+
+### Gõ Telex
+
+| Gõ | Ra | | Gõ | Ra (dấu thanh) |
+|---|---|---|---|---|
+| `aa` | â | | `s` | sắc — `as` → á |
+| `aw` | ă | | `f` | huyền — `af` → à |
+| `ee` | ê | | `r` | hỏi — `ar` → ả |
+| `oo` | ô | | `x` | ngã — `ax` → ã |
+| `ow` | ơ | | `j` | nặng — `aj` → ạ |
+| `uw` hoặc `w` | ư | | `z` | xóa dấu — `asz` → a |
+| `dd` | đ | | | |
+
+Mẹo gõ nhanh:
+
+- **Dấu ở đâu cũng được** — `tieengs`, `tieesng` đều ra **tiếng**.
+- **`w` cuối vần** — `luuw` → **lưu**, `huouw` → **hươu**, `nguoiwf` → **người**.
+- **Gõ đúp để lấy lại chữ gốc** — `ass` → `as`, `aaa` → `aa`, `ww` → `w`.
+- **Chữ hoa giữ nguyên** — `Vieejt` → **Việt**, `VIEEJT` → **VIỆT**.
+- Đặt dấu **kiểu cũ**: hòa, thủy, khỏe.
+
+### Phím tắt & icon khay
+
+| Thao tác | Tác dụng |
 |---|---|
-| `Ctrl+Shift` (bấm rồi nhả) | Chuyển Anh/Việt (không đụng `Ctrl+Shift+P`…) |
-| `Esc` | Trả từ đang gõ về đúng phím đã gõ |
-| Click icon khay | Chuyển Anh/Việt; chuột phải: menu |
+| `Ctrl` + `Shift` (bấm rồi **nhả**) | Chuyển Anh ↔ Việt. Không ảnh hưởng `Ctrl+Shift+P/F/K…` của IDE |
+| `Esc` | Trả từ đang gõ về đúng các phím đã gõ (vd. lỡ ra `thí` mà muốn `this`) |
+| Click trái icon khay | Chuyển Anh ↔ Việt |
+| Click phải icon khay | Menu: bật/tắt tiếng Việt, **Thoát cua** |
 
-## Cấu hình (tùy chọn)
+Icon <img src="assets/tray-v.svg" width="16"> **V** = tiếng Việt, <img src="assets/tray-e.svg" width="16"> **E** = English.
 
-`%APPDATA%\cua\config.toml`:
+### Theo từng ứng dụng
+
+- Mặc định **E** trong: VS Code, Cursor, Zed, Sublime, Visual Studio, IntelliJ/PyCharm/GoLand/WebStorm/CLion/Rider/RustRover, Windows Terminal, cmd, PowerShell, Alacritty, WezTerm…
+- Mặc định **V** ở mọi app khác (Chrome, Edge, Zalo, Slack, Word…).
+- Đang ở VS Code muốn viết comment tiếng Việt? Bấm `Ctrl+Shift` → **V**. `cua` nhớ lựa chọn này cho VS Code, lần sau mở lại vẫn là **V**.
+
+### Tự khôi phục tiếng Anh
+
+Gõ ở chế độ **V** mà là từ tiếng Anh, `cua` tự trả về nguyên văn: `text`, `class`, `return`, `keep`, `world`, `is`, `if`, `of`… Biến `camelCase` như `getString`, `userId` cũng không bị đụng.
+
+Giới hạn: từ tiếng Anh trùng với chữ Việt thật thì giữ chữ Việt — `this` → *thí*, `mix` → *mĩ*, `as` → *á*. Gặp thì bấm `Esc`, hoặc chuyển sang **E** khi code.
+
+### Gõ tắt & cấu hình (tùy chọn)
+
+Không cấu hình gì `cua` vẫn chạy. Muốn thêm gõ tắt, tạo file `%APPDATA%\cua\config.toml`:
 
 ```toml
-[macros]               # bung khi gõ Space/Enter/Tab
+[macros]               # bung ra khi gõ Space / Enter / Tab
 "@@" = "me@example.com"
-btw = "by the way"
+btw  = "by the way"
+vn   = "Việt Nam"
 
 [apps]                 # chế độ mặc định theo app: "V" hoặc "E"
-"code.exe" = "V"
+"code.exe"   = "V"
+"chrome.exe" = "E"
 ```
 
-## Phát triển
+Khởi động lại `cua` để áp dụng. Lựa chọn Anh/Việt bạn đổi khi dùng được lưu riêng ở `%APPDATA%\cua\apps.toml`.
+
+### Chế độ gỡ lỗi
+
+Gõ lỗi ở app nào đó? Thoát `cua` rồi chạy:
+
+```powershell
+cua --debug
+```
+
+Terminal in ra từng phím bắt được, chữ trong bộ đệm, số ký tự xóa/gõ và cách gửi. Gửi log đó kèm tên app khi [báo lỗi](https://github.com/truongletann/cuago/issues).
+
+## ❓ Câu hỏi thường gặp
+
+<details>
+<summary><b>Dùng chung với Unikey / EVKey / OpenKey được không?</b></summary>
+
+Không nên. Hai bộ gõ cùng bắt phím sẽ bỏ dấu hai lần. Hãy tắt hẳn bộ gõ kia (hoặc để nó ở chế độ tiếng Anh) khi dùng `cua`.
+</details>
+
+<details>
+<summary><b>Không gõ được tiếng Việt trong Terminal Admin / Task Manager?</b></summary>
+
+Windows chặn chương trình thường gửi phím vào app chạy quyền Admin. Cài bằng `cua install` để `cua` chạy với quyền cao nhất qua Task Scheduler (chỉ hỏi UAC một lần lúc cài).
+</details>
+
+<details>
+<summary><b>Gõ trong Notepad Windows 11 có lỗi lặp chữ không?</b></summary>
+
+Không. Notepad mới xử lý phím giả lập bất đồng bộ (gây lỗi kiểu `is` → `ss` ở nhiều bộ gõ), nên với Notepad `cua` sửa chữ bằng message trực tiếp vào ô soạn thảo thay vì gửi phím.
+</details>
+
+<details>
+<summary><b>Có hỗ trợ VNI, macOS, Linux không?</b></summary>
+
+Bản hiện tại chỉ Telex trên Windows 10/11. macOS và Linux nằm trong lộ trình (xem [SPEC.md](SPEC.md)).
+</details>
+
+## 🛠 Phát triển
+
+Cần [Rust](https://rustup.rs) và Visual Studio Build Tools (C++).
 
 ```powershell
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo build --release
+cargo build --release          # → target\release\cua.exe
 ```
 
-Yêu cầu chi tiết: [SPEC.md](SPEC.md). Quy tắc code: [CLAUDE.md](CLAUDE.md). License: MIT.
+| Thư mục | Nội dung |
+|---|---|
+| `crates/core` | Engine Telex thuần Rust: luật dấu, đặt dấu, kiểm tra âm tiết, khôi phục tiếng Anh, macro, đọc config. Không phụ thuộc hệ điều hành, phủ unit test. |
+| `crates/app` | Tầng Windows: keyboard/mouse hook, gửi phím, icon khay, nhớ theo app, `install`/`uninstall`. |
+| `tools/` | Script test đầu-cuối gõ tự động vào ô nhập và Notepad. |
+
+Yêu cầu chi tiết: [SPEC.md](SPEC.md) · Quy tắc đóng góp code: [CLAUDE.md](CLAUDE.md).
+
+## 🙏 Ghi công
+
+`cua` được viết mới hoàn toàn bằng Rust, không dùng lại code hay DLL của bộ gõ nào. Một số ý tưởng được học từ các dự án mã nguồn mở rất đáng tham khảo:
+
+- [**tctvn/cay**](https://github.com/tctvn/cay) — triết lý bộ gõ tối giản cho coder, mẹo ký tự giả chống autocomplete trên Chrome.
+- [**tuyenvm/OpenKey**](https://github.com/tuyenvm/OpenKey) — nhớ chế độ Anh/Việt theo từng ứng dụng.
+- [**phatMT97/VKey**](https://github.com/phatMT97/VKey) — cách sửa chữ ổn định trên Notepad Windows 11.
+- [**BambooEngine/bamboo-core**](https://github.com/BambooEngine/bamboo-core) & [**ZeroX-DG/vi-rs**](https://github.com/ZeroX-DG/vi-rs) — luật âm vị và đặt dấu tiếng Việt.
+
+## 📄 License
+
+[MIT](LICENSE)
