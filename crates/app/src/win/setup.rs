@@ -210,7 +210,7 @@ pub fn install(o: Opts) -> Result<(), String> {
     stop_others(&o.parent);
     if !same_file(&current, &target) {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        std::fs::copy(&current, &target).map_err(|e| format!("không chép được binary: {e}"))?;
+        replace_exe(&current, &target)?;
     }
 
     let user = format!(
@@ -242,6 +242,33 @@ pub fn install(o: Opts) -> Result<(), String> {
         message(INSTALLED_MSG, false);
     }
     Ok(())
+}
+
+const OLD_EXE: &str = "cua.old.exe";
+
+/// Chép `src` thành `target` kể cả khi `target` đang chạy (vd. `cua update` gọi từ chính bản
+/// đã cài): Windows không cho ghi đè file .exe đang chạy nhưng cho đổi tên, nên đổi bản cũ
+/// thành `cua.old.exe` rồi mới chép. Tiến trình cũ vẫn chạy tiếp từ file đã đổi tên.
+fn replace_exe(src: &Path, target: &Path) -> Result<(), String> {
+    let old = target.with_file_name(OLD_EXE);
+    if target.exists() {
+        // Còn sót bản cũ từ lần trước thì bỏ (nếu vẫn bị khóa thì đổi tên sẽ báo lỗi bên dưới).
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(target, &old)
+            .map_err(|e| format!("không đổi tên được bản cũ {}: {e}", target.display()))?;
+    }
+    if let Err(e) = std::fs::copy(src, target) {
+        // Trả bản cũ về chỗ cũ để không mất cua.exe.
+        let _ = std::fs::rename(&old, target);
+        return Err(format!("không chép được binary: {e}"));
+    }
+    let _ = std::fs::remove_file(&old);
+    Ok(())
+}
+
+/// Xóa `cua.old.exe` còn sót (bản cũ đang chạy lúc cập nhật nên chưa xóa được).
+pub fn cleanup_old_exe(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(OLD_EXE));
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -383,5 +410,42 @@ pub fn update(check: bool, notify: bool) -> Result<(), String> {
             "cài bản mới thất bại (mã {})",
             s.code().unwrap_or(-1)
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Thay được file .exe đang chạy (tình huống `cua update` chạy từ chính bản đã cài).
+    #[test]
+    fn thay_exe_dang_chay() {
+        let dir = std::env::temp_dir().join(format!("cua-test-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("cua.exe");
+        let ping = PathBuf::from(std::env::var("SystemRoot").unwrap())
+            .join("System32")
+            .join("ping.exe");
+        std::fs::copy(&ping, &target).unwrap();
+        // Chạy file đích để Windows khóa nó, như bản cua đang chạy.
+        let mut running = Command::new(&target)
+            .args(["-n", "5", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+
+        let new = dir.join("moi.exe");
+        std::fs::write(&new, b"ban moi").unwrap();
+        let result = replace_exe(&new, &target);
+        running.kill().ok();
+        running.wait().ok();
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"ban moi");
+        // Lần sau dọn được file cũ.
+        cleanup_old_exe(&dir);
+        assert!(!dir.join("cua.old.exe").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

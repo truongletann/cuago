@@ -460,6 +460,10 @@ pub fn run(
     if !single_instance() {
         return Err("cua đang chạy rồi (thoát bản cũ từ icon khay trước)".into());
     }
+    // Dọn bản cũ còn sót sau `cua update` (lúc đó nó còn đang chạy nên chưa xóa được).
+    if let Ok(dir) = setup::install_dir() {
+        setup::cleanup_old_exe(&dir);
+    }
     // SAFETY: lấy handle của chính module đang chạy (tham số null), luôn hợp lệ.
     let module = unsafe { GetModuleHandleW(null_mut()) };
 
