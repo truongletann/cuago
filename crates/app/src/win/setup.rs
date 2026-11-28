@@ -266,9 +266,17 @@ fn replace_exe(src: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Xóa `cua.old.exe` còn sót (bản cũ đang chạy lúc cập nhật nên chưa xóa được).
+/// Xóa `cua.old.exe` còn sót (bản cũ đang chạy lúc cập nhật nên chưa xóa được) và các thư mục
+/// tạm `cua-update-*` (tự cập nhật: tiến trình cũ bị dừng trước khi kịp dọn).
 pub fn cleanup_old_exe(dir: &Path) {
     let _ = std::fs::remove_file(dir.join(OLD_EXE));
+    if let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) {
+        for e in entries.flatten() {
+            if e.file_name().to_string_lossy().starts_with("cua-update-") {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -345,13 +353,15 @@ fn download(path: &str) -> Result<Vec<u8>, String> {
     Ok(r.body)
 }
 
-/// `cua update`: tìm bản mới nhất trên GitHub Releases, tải `cua.exe` + `cua.exe.sig`, kiểm chữ
-/// ký bằng khóa công khai nhúng sẵn, rồi chạy bản mới với `install` (thay bản cũ, giữ cấu hình).
-/// `check`: chỉ kiểm tra và tải thử, không cài. `notify`: chạy từ menu khay (không có terminal)
-/// → báo kết quả bằng hộp thoại và hỏi trước khi cài.
-pub fn update(check: bool, notify: bool) -> Result<(), String> {
-    let current = current_version();
-    println!("Đang dùng cua {current}. Kiểm tra bản mới trên GitHub…");
+/// Bản phát hành mới đã tải và kiểm chữ ký.
+pub struct Release {
+    pub tag: String,
+    exe: Vec<u8>,
+}
+
+/// Tìm bản mới nhất trên GitHub Releases; nếu mới hơn `current` thì tải `cua.exe` + `cua.exe.sig`
+/// và kiểm chữ ký bằng khóa công khai nhúng sẵn. `Ok(None)`: đang dùng bản mới nhất.
+fn fetch_newer(current: &str) -> Result<Option<Release>, String> {
     let latest = http::get("github.com", &format!("/{REPO}/releases/latest"), false)?;
     let tag = latest
         .location
@@ -359,15 +369,9 @@ pub fn update(check: bool, notify: bool) -> Result<(), String> {
         .and_then(tag_from_location)
         .ok_or("không đọc được phiên bản mới nhất từ GitHub")?
         .to_string();
-    if !is_newer(&tag, &current) {
-        let msg = format!("Bạn đang dùng bản mới nhất (v{current}).");
-        println!("{msg}");
-        if notify {
-            message(&msg, false);
-        }
-        return Ok(());
+    if !is_newer(&tag, current) {
+        return Ok(None);
     }
-
     let base = format!("/{REPO}/releases/download/{tag}/cua.exe");
     let exe = download(&base)?;
     let sig = download(&format!("{base}.sig"))
@@ -377,7 +381,56 @@ pub fn update(check: bool, notify: bool) -> Result<(), String> {
             "chữ ký của bản {tag} KHÔNG hợp lệ — đã hủy, không cài. Hãy báo tại https://github.com/{REPO}/issues"
         ));
     }
-    println!("Đã tải {tag} ({} KB), chữ ký hợp lệ.", exe.len() / 1024);
+    Ok(Some(Release { tag, exe }))
+}
+
+/// Ghi bản mới ra thư mục tạm rồi cho nó tự cài (dừng bản cũ, chép đè, đăng ký lại, khởi động).
+/// `parent`: PID cần giữ sống để nhận kết quả (lệnh `cua update` ở terminal).
+fn install_release(r: &Release, parent: Option<u32>, notify: bool) -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("cua-update-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("cua.exe");
+    std::fs::write(&path, &r.exe).map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(&path);
+    cmd.arg("install");
+    if let Some(pid) = parent {
+        cmd.args(["--parent", &pid.to_string()]);
+    }
+    if notify {
+        cmd.arg("--notify");
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("không chạy được bản mới: {e}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    match status? {
+        s if s.success() => Ok(()),
+        s => Err(format!(
+            "cài bản mới thất bại (mã {})",
+            s.code().unwrap_or(-1)
+        )),
+    }
+}
+
+/// `cua update`: tải bản mới nhất, kiểm chữ ký rồi cài (thay bản cũ, giữ cấu hình).
+/// `check`: chỉ kiểm tra và tải thử, không cài. `notify`: chạy từ menu khay (không có terminal)
+/// → báo kết quả bằng hộp thoại và hỏi trước khi cài.
+pub fn update(check: bool, notify: bool) -> Result<(), String> {
+    let current = current_version();
+    println!("Đang dùng cua {current}. Kiểm tra bản mới trên GitHub…");
+    let Some(release) = fetch_newer(&current)? else {
+        let msg = format!("Bạn đang dùng bản mới nhất (v{current}).");
+        println!("{msg}");
+        if notify {
+            message(&msg, false);
+        }
+        return Ok(());
+    };
+    let tag = &release.tag;
+    println!(
+        "Đã tải {tag} ({} KB), chữ ký hợp lệ.",
+        release.exe.len() / 1024
+    );
     if check {
         println!("Chạy `cua update` để cài bản mới.");
         return Ok(());
@@ -389,28 +442,48 @@ pub fn update(check: bool, notify: bool) -> Result<(), String> {
     {
         return Ok(());
     }
+    // Giữ PID mình để bản mới không dừng nhầm tiến trình đang chờ kết quả.
+    install_release(&release, Some(std::process::id()), notify)?;
+    println!("Đã cập nhật lên {tag}.");
+    Ok(())
+}
 
-    let dir = std::env::temp_dir().join(format!("cua-update-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join("cua.exe");
-    std::fs::write(&path, &exe).map_err(|e| e.to_string())?;
-    // Bản mới tự cài (dừng bản cũ, chép đè, đăng ký lại); báo PID mình để không bị dừng nhầm.
-    let status = Command::new(&path)
-        .args(["install", "--parent", &std::process::id().to_string()])
-        .args(notify.then_some("--notify"))
-        .status()
-        .map_err(|e| format!("không chạy được bản mới: {e}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    match status? {
-        s if s.success() => {
-            println!("Đã cập nhật lên {tag}.");
-            Ok(())
-        }
-        s => Err(format!(
-            "cài bản mới thất bại (mã {})",
-            s.code().unwrap_or(-1)
-        )),
+/// File đánh dấu vừa tự cập nhật: bản mới đọc lúc khởi động để báo "Đã cập nhật lên vX".
+fn updated_marker() -> Result<PathBuf, String> {
+    Ok(config_dir()?.join("updated.txt"))
+}
+
+/// Bản vừa được tự cập nhật lên (nếu đúng là bản đang chạy), rồi xóa dấu.
+pub fn take_updated_marker() -> Option<String> {
+    let path = updated_marker().ok()?;
+    let tag = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    let tag = tag.trim().to_string();
+    (tag == concat!("v", env!("CARGO_PKG_VERSION"))).then_some(tag)
+}
+
+/// Tự cập nhật ngầm (chạy ở luồng riêng của bản đã cài): kiểm tra sau khi khởi động 3 phút rồi
+/// mỗi 24 giờ; có bản mới có chữ ký hợp lệ thì tự cài. Tiến trình này chạy quyền Admin (Task
+/// Scheduler) nên không hiện UAC; bản mới sẽ dừng tiến trình này và khởi động lại bộ gõ.
+pub fn spawn_auto_update() {
+    if !is_admin() || !is_installed_copy() {
+        return;
     }
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(3 * 60));
+        loop {
+            if let Ok(Some(release)) = fetch_newer(&current_version())
+                && let Ok(marker) = updated_marker()
+            {
+                let _ = std::fs::create_dir_all(config_dir().unwrap_or_default());
+                let _ = std::fs::write(&marker, &release.tag);
+                if install_release(&release, None, false).is_err() {
+                    let _ = std::fs::remove_file(&marker);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(24 * 60 * 60));
+        }
+    });
 }
 
 #[cfg(test)]

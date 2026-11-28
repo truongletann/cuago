@@ -4,8 +4,8 @@ use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, POINT};
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, GetCursorPos, GetSystemMetrics,
@@ -120,6 +120,21 @@ impl Tray {
     pub fn set(&self, vietnamese: bool) {
         // SAFETY: như `add`.
         unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data(vietnamese)) };
+    }
+
+    /// Thông báo bong bóng trên icon khay (vd. "Đã cập nhật lên v0.1.6").
+    pub fn notify(&self, vietnamese: bool, title: &str, text: &str) {
+        let mut d = self.data(vietnamese);
+        d.uFlags |= NIF_INFO;
+        d.dwInfoFlags = NIIF_INFO;
+        for (dst, src) in d.szInfoTitle.iter_mut().zip(title.encode_utf16().take(63)) {
+            *dst = src;
+        }
+        for (dst, src) in d.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+            *dst = src;
+        }
+        // SAFETY: như `add`.
+        unsafe { Shell_NotifyIconW(NIM_MODIFY, &d) };
     }
 
     pub fn remove(&self) {

@@ -470,6 +470,9 @@ pub fn run(
     let tray = Tray::create(module, Some(window_proc));
     if let Some(t) = tray {
         t.add(true);
+        if let Some(tag) = setup::take_updated_marker() {
+            t.notify(true, "cua", &format!("Đã tự cập nhật lên {tag}."));
+        }
     }
     TRAY.with(|t| *t.borrow_mut() = tray);
     let mut engine = Engine::new();
@@ -513,6 +516,10 @@ pub fn run(
     }
     if kb_hook.is_null() || mouse_hook.is_null() {
         return Err("không cài được keyboard/mouse hook".into());
+    }
+    // Tự cập nhật ngầm (luồng riêng, không đụng luồng hook). Bỏ qua khi gỡ lỗi / chạy test.
+    if !debug && !test_mode() {
+        setup::spawn_auto_update();
     }
     if debug {
         println!(

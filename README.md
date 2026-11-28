@@ -56,19 +56,21 @@ Chọn **No** nếu chỉ muốn chạy thử lần này (không cài gì).
 
 ### Cập nhật lên bản mới
 
+**Tự động:** bản đã cài tự kiểm tra bản mới 3 phút sau khi khởi động và mỗi 24 giờ. Có bản mới thì tự tải, **kiểm chữ ký ed25519** (khớp khóa công khai nhúng sẵn — file bị sửa hay giả mạo sẽ bị từ chối) rồi tự cài, không hiện UAC. Bộ gõ khởi động lại khoảng 1 giây, sau đó hiện thông báo *"Đã tự cập nhật lên vX"*. Gõ tắt và lựa chọn Anh/Việt theo từng app được giữ nguyên.
+
+Muốn cập nhật ngay không chờ:
+
 ```powershell
-cua update            # tải bản mới nhất, kiểm chữ ký rồi cài (Windows hỏi quyền Admin một lần)
+cua update            # tải bản mới nhất, kiểm chữ ký rồi cài
 cua update --check    # chỉ xem có bản mới không
 ```
 
 Hoặc chuột phải icon khay → **Kiểm tra cập nhật…**.
 
-Bản mới thay bản cũ và **giữ nguyên** gõ tắt, lựa chọn Anh/Việt theo từng app. `cua` chỉ cài file `cua.exe` có **chữ ký ed25519** khớp khóa công khai nhúng sẵn trong chương trình — file bị sửa hay giả mạo sẽ bị từ chối. Không có cập nhật ngầm: chỉ chạy khi bạn gõ lệnh.
-
 > [!NOTE]
-> Bản v0.1.3 trở về trước chưa có lệnh `cua update`: hãy cập nhật một lần bằng cách chạy lại lệnh cài ở trên (hoặc tải `cua.exe` mới rồi nhấp đúp). Từ v0.1.4 trở đi dùng `cua update`.
+> Bản v0.1.3 trở về trước chưa có cập nhật: chạy lại lệnh cài ở trên một lần. Bản v0.1.4–v0.1.5 cập nhật bằng `cua update`. Từ v0.1.6 trở đi tự cập nhật.
 
-Xem đang dùng bản nào: `cua --version`. Những gì thay đổi ở từng bản: trang [Releases](https://github.com/truongletann/cuago/releases).
+Xem đang dùng bản nào: rê chuột lên icon khay, hoặc `cua --version`. Những gì thay đổi ở từng bản: trang [Releases](https://github.com/truongletann/cuago/releases).
 
 ### Gỡ cài đặt
 
