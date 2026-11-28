@@ -54,6 +54,21 @@ Chọn **No** nếu chỉ muốn chạy thử lần này (không cài gì).
 > [!TIP]
 > Thích dòng lệnh? Chạy `.\cua.exe install` trong PowerShell cũng được.
 
+### Cập nhật lên bản mới
+
+Chạy lại một trong hai cách cài ở trên — bản mới thay bản cũ, **giữ nguyên** gõ tắt và lựa chọn Anh/Việt theo từng app:
+
+```powershell
+irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps1 | iex
+```
+
+Hoặc tải `cua.exe` mới từ [Releases](https://github.com/truongletann/cuago/releases/latest) rồi nhấp đúp → **Yes**.
+
+Xem đang dùng bản nào: `cua --version`. Những gì thay đổi ở từng bản: trang [Releases](https://github.com/truongletann/cuago/releases).
+
+> [!NOTE]
+> Lệnh `cua update` (tự kiểm tra và tải bản mới) chưa có trong bản hiện tại.
+
 ### Gỡ cài đặt
 
 Chuột phải icon khay → **Gỡ cài đặt cua…** → xác nhận. Hoặc bằng dòng lệnh:

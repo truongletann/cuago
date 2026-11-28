@@ -20,7 +20,7 @@ Cách dùng:
   cua install            đăng ký chạy cùng Windows (hỏi quyền Admin 1 lần)
   cua uninstall          gỡ khởi động cùng Windows, dừng cua
   cua uninstall --all    như trên + xóa cấu hình và chính file cua.exe
-  cua update             cập nhật bản mới
+  cua update             (chưa có) — để cập nhật: chạy lại lệnh cài bản mới
   cua --version
 
 Cấu hình (tùy chọn): %APPDATA%\\cua\\config.toml
@@ -87,6 +87,9 @@ fn parse() -> Result<Cmd, lexopt::Error> {
     })
 }
 
+const UPDATE_HINT: &str = "lệnh update chưa có. Để cập nhật, chạy lại lệnh cài:\n  \
+irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps1 | iex";
+
 const ASK_INSTALL: &str = "Cài cua vào máy?\n\n\
 • Có: cài để cua tự chạy mỗi lần mở máy và gõ được trong ứng dụng chạy quyền Admin \
 (Windows sẽ hỏi quyền Admin một lần).\n\
@@ -125,9 +128,7 @@ fn main() -> ExitCode {
         Cmd::Run { debug, .. } => run(debug),
         Cmd::Install(setup) => install(setup),
         Cmd::Uninstall { all, setup } => uninstall(all, setup),
-        Cmd::Update => Err(
-            "lệnh update chưa có: cần chốt repo GitHub phát hành và khóa ký bản cập nhật".into(),
-        ),
+        Cmd::Update => Err(UPDATE_HINT.into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
