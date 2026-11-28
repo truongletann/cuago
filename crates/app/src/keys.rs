@@ -101,6 +101,11 @@ pub struct ToggleDetector {
 }
 
 impl ToggleDetector {
+    /// Hủy tổ hợp đang chờ (vd. Ctrl+Shift+Click trên trình duyệt/IDE không phải chuyển chế độ).
+    pub fn cancel(&mut self) {
+        self.armed = false;
+    }
+
     /// Gọi cho mọi sự kiện phím. Trả về true khi cần chuyển Anh/Việt.
     pub fn event(&mut self, v: u32, down: bool) -> bool {
         let is_ctrl = matches!(v, vk::CONTROL | vk::LCONTROL | vk::RCONTROL);
@@ -207,6 +212,16 @@ mod tests {
         t.event(vk::LSHIFT, true);
         t.event(0x50, true); // P
         t.event(0x50, false);
+        assert!(!t.event(vk::LSHIFT, false));
+        assert!(!t.event(vk::LCONTROL, false));
+    }
+
+    #[test]
+    fn ctrl_shift_click_khong_chuyen() {
+        let mut t = ToggleDetector::default();
+        t.event(vk::LCONTROL, true);
+        t.event(vk::LSHIFT, true);
+        t.cancel(); // click chuột giữa chừng
         assert!(!t.event(vk::LSHIFT, false));
         assert!(!t.event(vk::LCONTROL, false));
     }

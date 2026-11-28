@@ -17,15 +17,16 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, ToUnicodeEx,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId,
-    HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PostMessageW, PostQuitMessage,
-    RegisterWindowMessageW, SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, DefWindowProcW, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetMessageW,
+    GetWindowThreadProcessId, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG,
+    PostMessageW, PostQuitMessage, RegisterWindowMessageW, SetWindowsHookExW, TranslateMessage,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use crate::apps::AppModes;
@@ -169,6 +170,8 @@ struct Outcome {
     tray: Option<bool>,
     /// App đang focus cần sửa chữ qua message trực tiếp (Notepad Windows 11).
     edit_channel: bool,
+    /// App có ô gợi ý autocomplete (trình duyệt, Excel): gõ ký tự giả trước khi xóa.
+    breaker: bool,
     debug: bool,
 }
 
@@ -188,6 +191,7 @@ fn handle(st: &mut State, kb: &KBDLLHOOKSTRUCT, down: bool) -> Outcome {
         replace: None,
         tray,
         edit_channel: needs_edit_channel(&st.app),
+        breaker: crate::apps::needs_autocomplete_breaker(&st.app),
         debug: st.debug,
     };
     if !down || !st.vietnamese {
@@ -257,15 +261,17 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                         scan: kb.scanCode as u16,
                         extended: kb.flags & LLKHF_EXTENDED != 0,
                     });
+                    // Một mốc thời gian chung cho cả lượt: hook luôn trả về kịp.
+                    let deadline = std::time::Instant::now() + edit_channel::BUDGET;
                     let via_message = o.edit_channel
-                        && edit_channel::focused_edit()
-                            .is_some_and(|t| t.replace(&action.removed, &action.insert));
+                        && edit_channel::focused_edit(deadline)
+                            .is_some_and(|t| t.replace(&action.removed, &action.insert, deadline));
                     if via_message {
                         if let Some(orig) = &original {
                             inject::send_original(orig);
                         }
                     } else {
-                        inject::send(&action, original.as_ref());
+                        inject::send(&action, original.as_ref(), o.breaker);
                     }
                     if o.debug && o.edit_channel {
                         let how = if via_message {
@@ -287,21 +293,40 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let msg = wparam as u32;
     if code == HC_ACTION as i32 && matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
-        // Click chuột có thể đã dời con trỏ: bỏ bộ đệm từ đang gõ.
+        // Click chuột có thể đã dời con trỏ: bỏ bộ đệm (cả cụm macro đang gõ dở).
+        // Ctrl+Shift+Click (mở tab mới, multi-cursor) không được tính là chuyển Anh/Việt.
         STATE.with(|s| {
             if let Ok(mut s) = s.try_borrow_mut()
                 && let Some(st) = s.as_mut()
-                && !st.engine.current().is_empty()
             {
-                st.engine.reset();
-                if st.debug {
+                if st.debug && !st.engine.current().is_empty() {
                     println!("Click  → xóa bộ đệm");
                 }
+                st.engine.reset();
+                st.toggle.cancel();
             }
         });
     }
     // SAFETY: chuyển tiếp nguyên vẹn tham số hook cho hook kế tiếp.
     unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
+}
+
+unsafe extern "system" fn foreground_event(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    _hwnd: HWND,
+    _id_object: i32,
+    _id_child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    let changed = STATE.with(|s| match s.try_borrow_mut() {
+        Ok(mut s) => s.as_mut().and_then(|st| st.follow_foreground()),
+        Err(_) => None,
+    });
+    if let Some(v) = changed {
+        update_tray(v);
+    }
 }
 
 fn toggle_from_tray() {
@@ -463,6 +488,19 @@ pub fn run(
             SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), module, 0),
         )
     };
+    // SAFETY: foreground_event có đúng chữ ký WINEVENTPROC và sống suốt chương trình;
+    // WINEVENT_OUTOFCONTEXT gọi callback trên luồng này qua vòng lặp message bên dưới.
+    unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            null_mut(),
+            Some(foreground_event),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
+    }
     if kb_hook.is_null() || mouse_hook.is_null() {
         return Err("không cài được keyboard/mouse hook".into());
     }

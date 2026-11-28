@@ -9,8 +9,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 /// Đánh dấu phím do chính `cua` gửi, để hook bỏ qua (không xử lý lại).
 pub const MAGIC: usize = 0x6375_6100; // "cua\0"
 
-/// Ký tự giả gõ trước khi xóa: thay thế đoạn gợi ý autocomplete đang bôi đen
-/// (thanh địa chỉ Chrome/Edge, Excel) để Backspace sau đó xóa đúng ký tự.
+/// Ký tự giả gõ trước khi xóa (chỉ cho trình duyệt/Excel, xem `apps::needs_autocomplete_breaker`):
+/// thay thế đoạn gợi ý autocomplete đang bôi đen để Backspace sau đó xóa đúng ký tự.
 /// Ký tự này bị xóa ngay trong cùng lô SendInput nên không hiện lên màn hình.
 const AUTOCOMPLETE_BREAKER: u16 = b'~' as u16;
 
@@ -64,28 +64,41 @@ fn submit(buf: &[INPUT]) {
     }
 }
 
-/// Chỉ gửi lại phím gốc (sau khi chữ đã được sửa bằng kênh khác).
-pub fn send_original(o: &Original) {
+/// Phím gốc: nhấn rồi nhả. Gửi cả lệnh nhả để phím không bị coi là còn giữ khi lệnh nhả
+/// thật đã đi qua trước (gõ nhanh).
+fn original_keys(buf: &mut Vec<INPUT>, o: &Original) {
     let flags = if o.extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
-    submit(&[key(o.vk, o.scan, flags)]);
+    buf.push(key(o.vk, o.scan, flags));
+    buf.push(key(o.vk, o.scan, flags | KEYEVENTF_KEYUP));
 }
 
-/// Thực hiện Action: lô 1 xóa (ký tự giả + Backspace), lô 2 gõ chữ mới + phím gốc.
-pub fn send(action: &Action, original: Option<&Original>) {
+/// Chỉ gửi lại phím gốc (sau khi chữ đã được sửa bằng kênh khác).
+pub fn send_original(o: &Original) {
+    let mut buf = Vec::with_capacity(2);
+    original_keys(&mut buf, o);
+    submit(&buf);
+}
+
+/// Thực hiện Action: lô 1 xóa (ký tự giả nếu `breaker` + Backspace), lô 2 gõ chữ mới + phím gốc.
+pub fn send(action: &Action, original: Option<&Original>, breaker: bool) {
     let mut erase = Vec::with_capacity(4 + 2 * action.delete);
     if action.delete > 0 {
-        unicode(&mut erase, AUTOCOMPLETE_BREAKER);
-        for _ in 0..=action.delete {
+        let extra = if breaker {
+            unicode(&mut erase, AUTOCOMPLETE_BREAKER);
+            1
+        } else {
+            0
+        };
+        for _ in 0..action.delete + extra {
             backspace(&mut erase);
         }
     }
-    let mut write = Vec::with_capacity(2 + 2 * action.insert.len());
+    let mut write = Vec::with_capacity(4 + 2 * action.insert.len());
     for unit in action.insert.encode_utf16() {
         unicode(&mut write, unit);
     }
     if let Some(o) = original {
-        let flags = if o.extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
-        write.push(key(o.vk, o.scan, flags));
+        original_keys(&mut write, o);
     }
 
     submit(&erase);

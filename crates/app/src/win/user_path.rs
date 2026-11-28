@@ -24,7 +24,8 @@ impl Drop for Key {
     }
 }
 
-fn open() -> Result<Key, String> {
+/// `write`: cần ghi PATH; chỉ đọc thì xin quyền đọc thôi (chạy được nơi registry chỉ cho đọc).
+fn open(write: bool) -> Result<Key, String> {
     let sub = wide("Environment");
     let mut key: HKEY = null_mut();
     // SAFETY: chuỗi kết thúc bằng 0; `key` là biến cục bộ nhận handle.
@@ -33,7 +34,11 @@ fn open() -> Result<Key, String> {
             HKEY_CURRENT_USER,
             sub.as_ptr(),
             0,
-            KEY_QUERY_VALUE | KEY_SET_VALUE,
+            if write {
+                KEY_QUERY_VALUE | KEY_SET_VALUE
+            } else {
+                KEY_QUERY_VALUE
+            },
             &mut key,
         )
     };
@@ -127,7 +132,7 @@ fn write(key: &Key, value: &str) -> Result<(), String> {
 }
 
 pub fn add(dir: &str) -> Result<(), String> {
-    let key = open()?;
+    let key = open(true)?;
     match path_with(&read(&key)?, dir) {
         Some(new) => write(&key, &new),
         None => Ok(()),
@@ -135,7 +140,7 @@ pub fn add(dir: &str) -> Result<(), String> {
 }
 
 pub fn remove(dir: &str) -> Result<(), String> {
-    let key = open()?;
+    let key = open(true)?;
     match path_without(&read(&key)?, dir) {
         Some(new) => write(&key, &new),
         None => Ok(()),
@@ -149,7 +154,7 @@ mod tests {
     /// Chỉ đọc (không ghi): PATH đọc được phải trùng với PATH user mà Windows báo.
     #[test]
     fn doc_path_user_that() {
-        let path = read(&open().unwrap()).unwrap();
+        let path = read(&open(false).unwrap()).unwrap();
         assert!(!path.contains('\0'));
         if let Ok(expected) = std::env::var("CUA_EXPECT_USER_PATH") {
             assert_eq!(path, expected);

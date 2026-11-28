@@ -7,7 +7,7 @@
 //!
 //! An toàn khi gõ nhanh: message gửi thẳng được xử lý trước các phím thật còn trong hàng
 //! đợi của Notepad, nên trước khi thay phải đọc lại đúng các ký tự sắp xóa. Chưa khớp thì
-//! chờ Notepad xử lý kịp (tối đa ~80ms, dưới giới hạn 300ms của LL hook), quá hạn thì trả về false để dùng SendInput.
+//! chờ Notepad xử lý kịp (cả lượt tối đa ~80ms, dưới giới hạn 300ms của LL hook), quá hạn thì trả về false để dùng SendInput.
 
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
@@ -28,8 +28,9 @@ const EM_REPLACESEL: u32 = 0x00C2;
 
 /// Notepad treo thì bỏ cuộc nhanh, không giữ hook quá lâu.
 const TIMEOUT_MS: u32 = 50;
-/// Thời gian tối đa chờ Notepad xử lý xong phím thật đang chờ.
-const CATCH_UP: Duration = Duration::from_millis(80);
+/// Tổng thời gian tối đa cho cả lượt sửa chữ (chờ hàng đợi + kiểm tra + thay), dùng chung một
+/// mốc cho mọi bước để hook luôn trả về kịp trước giới hạn 300ms của Windows.
+pub const BUDGET: Duration = Duration::from_millis(80);
 /// EM_GETSEL chỉ trả vị trí 16 bit qua giá trị trả về.
 const MAX_LEN: usize = 0xFFFF;
 
@@ -53,8 +54,7 @@ fn send(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<usize> {
 /// Trong lúc gắn vào luồng nhập của app (AttachThreadInput), hai luồng dùng chung hàng đợi
 /// phím, nên chờ tới khi hàng đợi hết phím: mọi phím thật gõ trước phím hiện tại đã được
 /// app xử lý, message sửa chữ gửi sau đó không bị chen trước chúng.
-pub fn focused_edit() -> Option<Target> {
-    let deadline = Instant::now() + CATCH_UP;
+pub fn focused_edit(deadline: Instant) -> Option<Target> {
     // SAFETY: các hàm chỉ đọc trạng thái; AttachThreadInput luôn được gỡ trước khi ra khỏi khối.
     let hwnd = unsafe {
         let fg = GetForegroundWindow();
@@ -115,9 +115,9 @@ impl Target {
 
     /// Thay `deleted` (các ký tự ngay trước con trỏ) bằng `insert`.
     /// Trả về false nếu không làm được — khi đó chưa có gì thay đổi trên màn hình.
-    pub fn replace(&self, deleted: &str, insert: &str) -> bool {
+    pub fn replace(&self, deleted: &str, insert: &str, deadline: Instant) -> bool {
         let deleted: Vec<char> = deleted.chars().collect();
-        let deadline = Instant::now() + CATCH_UP;
+
         let caret = loop {
             let (caret, text) = match self.caret_and_text() {
                 Some(v) => v,

@@ -29,6 +29,24 @@ const ENGLISH_BY_DEFAULT: &[&str] = &[
     "mintty.exe",
 ];
 
+/// App có ô gợi ý tự hoàn thành bôi đen chữ (thanh địa chỉ trình duyệt, Excel): cần gõ ký tự
+/// giả trước khi xóa. App khác không cần — ký tự giả còn có thể bị chặn (ô `maxlength` đầy)
+/// làm Backspace thừa xóa mất 1 chữ.
+const AUTOCOMPLETE_APPS: &[&str] = &[
+    "chrome.exe",
+    "msedge.exe",
+    "brave.exe",
+    "firefox.exe",
+    "opera.exe",
+    "vivaldi.exe",
+    "arc.exe",
+    "excel.exe",
+];
+
+pub fn needs_autocomplete_breaker(app: &str) -> bool {
+    AUTOCOMPLETE_APPS.contains(&app.to_lowercase().as_str())
+}
+
 #[derive(Default, Debug)]
 pub struct AppModes {
     /// Chế độ người dùng đã chọn cho từng app trong phiên này.
@@ -81,6 +99,14 @@ impl AppModes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ky_tu_gia_chi_cho_trinh_duyet_va_excel() {
+        assert!(needs_autocomplete_breaker("Chrome.exe"));
+        assert!(needs_autocomplete_breaker("EXCEL.EXE"));
+        assert!(!needs_autocomplete_breaker("code.exe"));
+        assert!(!needs_autocomplete_breaker("windowsterminal.exe"));
+    }
 
     #[test]
     fn mac_dinh_theo_loai_app() {
