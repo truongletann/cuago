@@ -47,21 +47,13 @@ pub struct Original {
 }
 
 /// Thực hiện Action trong một lần SendInput duy nhất (không để phím thật chen giữa).
-pub fn send(action: &Action, original: Option<&Original>) {
-    let mut buf = Vec::with_capacity(4 + 2 * (action.delete + action.insert.len()));
-    if action.delete > 0 {
-        unicode(&mut buf, AUTOCOMPLETE_BREAKER);
-        for _ in 0..=action.delete {
-            backspace(&mut buf);
-        }
-    }
-    for unit in action.insert.encode_utf16() {
-        unicode(&mut buf, unit);
-    }
-    if let Some(o) = original {
-        let flags = if o.extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
-        buf.push(key(o.vk, o.scan, flags));
-    }
+/// Chờ giữa lô xóa và lô gõ. Notepad Windows 11 (RichEdit qua TSF) xử lý phím bất đồng bộ:
+/// nếu Backspace và nhiều ký tự Unicode nằm chung một lô, mọi ký tự bị thay bằng ký tự cuối
+/// ("is" → "ss", "ắng" → "ggg"). Đo trên Notepad: chung lô đúng 1/5 lần, tách lô + chờ 2ms
+/// đúng 5/5. Chỉ áp dụng khi vừa xóa vừa gõ, phím thường không bị chậm.
+const DELETE_SETTLE: std::time::Duration = std::time::Duration::from_millis(2);
+
+fn submit(buf: &[INPUT]) {
     if buf.is_empty() {
         return;
     }
@@ -70,4 +62,29 @@ pub fn send(action: &Action, original: Option<&Original>) {
     unsafe {
         SendInput(buf.len() as u32, buf.as_ptr(), size_of::<INPUT>() as i32);
     }
+}
+
+/// Thực hiện Action: lô 1 xóa (ký tự giả + Backspace), lô 2 gõ chữ mới + phím gốc.
+pub fn send(action: &Action, original: Option<&Original>) {
+    let mut erase = Vec::with_capacity(4 + 2 * action.delete);
+    if action.delete > 0 {
+        unicode(&mut erase, AUTOCOMPLETE_BREAKER);
+        for _ in 0..=action.delete {
+            backspace(&mut erase);
+        }
+    }
+    let mut write = Vec::with_capacity(2 + 2 * action.insert.len());
+    for unit in action.insert.encode_utf16() {
+        unicode(&mut write, unit);
+    }
+    if let Some(o) = original {
+        let flags = if o.extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
+        write.push(key(o.vk, o.scan, flags));
+    }
+
+    submit(&erase);
+    if !erase.is_empty() && !write.is_empty() {
+        std::thread::sleep(DELETE_SETTLE);
+    }
+    submit(&write);
 }

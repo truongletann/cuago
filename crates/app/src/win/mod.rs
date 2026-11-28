@@ -227,7 +227,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
         let ours = kb.dwExtraInfo == MAGIC;
-        let injected = kb.flags & LLKHF_INJECTED != 0;
+        let injected = kb.flags & LLKHF_INJECTED != 0 && !test_mode();
 
         if (down || up) && !ours && !injected {
             let outcome = STATE.with(|s| match s.try_borrow_mut() {
@@ -335,9 +335,19 @@ unsafe extern "system" fn window_proc(
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
+/// Chỉ bản debug: `CUA_TEST_INJECTED=1` cho hook xử lý cả phím giả lập (để script test
+/// gõ tự động), dùng mutex riêng nên chạy song song được với bản đang dùng.
+fn test_mode() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("CUA_TEST_INJECTED").is_some()
+}
+
 /// Chỉ cho chạy 1 bản: 2 hook cùng lúc sẽ bỏ dấu 2 lần.
 fn single_instance() -> bool {
-    let name = wide("Local\\cua-ime-telex");
+    let name = wide(if test_mode() {
+        "Local\\cua-ime-telex-test"
+    } else {
+        "Local\\cua-ime-telex"
+    });
     // SAFETY: chuỗi tên kết thúc bằng 0; mutex giữ tới khi tiến trình kết thúc (cố ý không đóng).
     unsafe {
         CreateMutexW(null_mut(), 0, name.as_ptr());
@@ -351,6 +361,9 @@ pub fn apps_file() -> Result<std::path::PathBuf, String> {
 }
 
 fn save_apps() {
+    if test_mode() {
+        return;
+    }
     let Some(text) = STATE.with(|s| {
         s.borrow()
             .as_ref()
