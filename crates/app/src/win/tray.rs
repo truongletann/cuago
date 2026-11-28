@@ -22,6 +22,7 @@ pub const WM_TRAY: u32 = WM_APP + 1;
 pub const WM_SAVE_APPS: u32 = WM_APP + 2;
 pub const CMD_TOGGLE: i32 = 1;
 pub const CMD_QUIT: i32 = 2;
+pub const CMD_UNINSTALL: i32 = 3;
 
 const ICON_V: u16 = 2;
 const ICON_E: u16 = 3;
@@ -125,15 +126,20 @@ impl Tray {
     }
 
     /// Hiện menu chuột phải, trả về lệnh được chọn (0 nếu đóng menu).
-    pub fn menu(&self, vietnamese: bool) -> i32 {
+    /// `installed`: đang chạy bản đã cài → có mục gỡ cài đặt.
+    pub fn menu(&self, vietnamese: bool, installed: bool) -> i32 {
         let toggle = wide("Tiếng Việt\tCtrl+Shift");
         let quit = wide("Thoát cua");
+        let uninstall = wide("Gỡ cài đặt cua…");
         // SAFETY: tạo/hủy menu cục bộ; chuỗi sống tới hết hàm; hwnd là cửa sổ khay của ta.
         unsafe {
             let menu = CreatePopupMenu();
             let flags = MF_STRING | if vietnamese { MF_CHECKED } else { 0 };
             AppendMenuW(menu, flags, CMD_TOGGLE as usize, toggle.as_ptr());
             AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
+            if installed {
+                AppendMenuW(menu, MF_STRING, CMD_UNINSTALL as usize, uninstall.as_ptr());
+            }
             AppendMenuW(menu, MF_STRING, CMD_QUIT as usize, quit.as_ptr());
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&mut pt);

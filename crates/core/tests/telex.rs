@@ -273,3 +273,18 @@ fn action_ghi_ro_chu_bi_xoa() {
         ("í", "is", true)
     );
 }
+
+#[test]
+fn viet_tat_bat_dau_bang_d() {
+    // Chữ viết tắt toàn phụ âm bắt đầu bằng đ: giữ đ, không trả về phím gốc.
+    check(&[
+        ("ddc", "đc"),
+        ("ddc ", "đc "),
+        ("ddt ", "đt "),
+        ("ddk,", "đk,"),
+        ("DDC ", "ĐC "),
+        ("Ddc ", "Đc "),
+    ]);
+    // Không ảnh hưởng chỗ khác.
+    check(&[("add ", "add "), ("ddca ", "ddca "), ("dc ", "dc ")]);
+}

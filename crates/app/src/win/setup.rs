@@ -3,12 +3,16 @@
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::ptr::null_mut;
 
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{
     IsUserAnAdmin, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_SETFOREGROUND, MB_YESNO,
+    MessageBoxW, SW_HIDE,
+};
 
 use super::wide;
 use crate::install::{TASK_NAME, task_xml};
@@ -77,12 +81,6 @@ fn relaunch_elevated(args: &str) -> Result<u32, String> {
     Ok(code)
 }
 
-/// Dừng các bản `cua` khác đang chạy (trừ chính tiến trình này).
-fn stop_others() {
-    let filter = format!("PID ne {}", std::process::id());
-    let _ = run("taskkill", &["/F", "/IM", "cua.exe", "/FI", &filter]);
-}
-
 fn write_task_xml(xml: &str) -> Result<PathBuf, String> {
     // schtasks đọc XML dạng UTF-16 LE có BOM.
     let mut bytes = vec![0xFF, 0xFE];
@@ -92,13 +90,93 @@ fn write_task_xml(xml: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-pub fn install() -> Result<(), String> {
+/// Tùy chọn chung cho install/uninstall.
+#[derive(Clone, Copy, Default)]
+pub struct Opts {
+    /// Hiện hộp thoại báo kết quả (khi chạy bằng nhấp đúp / từ menu khay, không có terminal).
+    pub notify: bool,
+    /// PID tiến trình cha đang chờ bản chạy quyền Admin — không được dừng nó.
+    pub parent: Option<u32>,
+}
+
+/// Dừng các bản `cua` khác đang chạy (trừ chính tiến trình này và tiến trình cha).
+fn stop_others(parent: Option<u32>) {
+    let mut args = vec!["/F".to_string(), "/IM".into(), "cua.exe".into()];
+    for pid in std::iter::once(std::process::id()).chain(parent) {
+        args.push("/FI".into());
+        args.push(format!("PID ne {pid}"));
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let _ = run("taskkill", &args);
+}
+
+/// Chạy lại với quyền Admin, báo PID của mình để bản con không dừng nhầm.
+fn elevate(command: &str) -> Result<u32, String> {
+    relaunch_elevated(&format!("{command} --parent {}", std::process::id()))
+}
+
+/// Hộp thoại thông báo (dùng khi không có terminal).
+pub fn message(text: &str, error: bool) {
+    let (text, title) = (wide(text), wide("cua"));
+    let icon = if error {
+        MB_ICONERROR
+    } else {
+        MB_ICONINFORMATION
+    };
+    // SAFETY: chuỗi kết thúc bằng 0, sống suốt lời gọi đồng bộ.
+    unsafe {
+        MessageBoxW(
+            null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            icon | MB_SETFOREGROUND,
+        )
+    };
+}
+
+/// Hỏi Có/Không. Trả về true nếu chọn Có.
+pub fn ask(text: &str) -> bool {
+    let (text, title) = (wide(text), wide("cua"));
+    // SAFETY: chuỗi kết thúc bằng 0, sống suốt lời gọi đồng bộ.
+    let r = unsafe {
+        MessageBoxW(
+            null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND,
+        )
+    };
+    r == IDYES
+}
+
+/// Đang chạy bản đã cài (trong %LOCALAPPDATA%\Programs\cua) hay chưa.
+pub fn is_installed_copy() -> bool {
+    match (std::env::current_exe(), install_dir()) {
+        (Ok(exe), Ok(dir)) => same_file(&exe, &dir.join("cua.exe")),
+        _ => false,
+    }
+}
+
+/// Từ menu khay: chạy `cua uninstall --all` ở tiến trình riêng (không chặn luồng hook).
+pub fn spawn_uninstall_all() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Command::new(exe)
+        .args(["uninstall", "--all", "--notify"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+const INSTALLED_MSG: &str = "Đã cài cua. Icon V ở khay hệ thống; Ctrl+Shift để chuyển Anh/Việt.\ncua sẽ tự chạy mỗi lần đăng nhập Windows.";
+
+pub fn install(o: Opts) -> Result<(), String> {
     if !is_admin() {
-        return match relaunch_elevated("install")? {
+        return match elevate("install")? {
             0 => {
-                println!(
-                    "Đã cài: cua sẽ tự chạy mỗi lần đăng nhập Windows và đang chạy ở khay hệ thống."
-                );
+                println!("{INSTALLED_MSG}");
+                if o.notify {
+                    message(INSTALLED_MSG, false);
+                }
                 Ok(())
             }
             c => Err(format!("cài đặt thất bại (mã {c})")),
@@ -108,7 +186,7 @@ pub fn install() -> Result<(), String> {
     let target = dir.join("cua.exe");
     let current = std::env::current_exe().map_err(|e| e.to_string())?;
 
-    stop_others();
+    stop_others(o.parent);
     if !same_file(&current, &target) {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::copy(&current, &target).map_err(|e| format!("không chép được binary: {e}"))?;
@@ -138,6 +216,10 @@ pub fn install() -> Result<(), String> {
         eprintln!("cảnh báo: không thêm được vào PATH ({e}); dùng đường dẫn đầy đủ tới cua.exe");
     }
     println!("Đã cài vào {}", target.display());
+    // Chạy thẳng với quyền Admin (không có tiến trình cha chờ) thì tự báo.
+    if o.notify && o.parent.is_none() {
+        message(INSTALLED_MSG, false);
+    }
     Ok(())
 }
 
@@ -148,40 +230,48 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-pub fn uninstall(all: bool) -> Result<(), String> {
+pub fn uninstall(all: bool, o: Opts) -> Result<(), String> {
+    let done = if all {
+        "Đã gỡ sạch cua (khởi động cùng Windows, cấu hình, file cua.exe)."
+    } else {
+        "Đã gỡ cua khỏi khởi động cùng Windows."
+    };
     if !is_admin() {
-        let args = if all { "uninstall --all" } else { "uninstall" };
-        return match relaunch_elevated(args)? {
+        let command = if all { "uninstall --all" } else { "uninstall" };
+        return match elevate(command)? {
             0 => {
-                println!("Đã gỡ cua.");
+                println!("{done}");
+                if o.notify {
+                    message(done, false);
+                }
                 Ok(())
             }
             c => Err(format!("gỡ cài đặt thất bại (mã {c})")),
         };
     }
-    stop_others();
+    stop_others(o.parent);
     // Task có thể chưa từng được tạo: bỏ qua lỗi.
     let _ = run("schtasks", &["/Delete", "/TN", TASK_NAME, "/F"]);
-    if !all {
-        return Ok(());
+    if all {
+        let _ = std::fs::remove_dir_all(config_dir()?);
+        let dir = install_dir()?;
+        let _ = super::user_path::remove(&dir.to_string_lossy());
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        // File .exe còn đang chạy (cả tiến trình cha đang hiện thông báo) nên chưa xóa được:
+        // nhờ cmd thử lại mỗi giây, tối đa ~60 giây, xóa xong thì dừng.
+        let (d, e) = (dir.display(), exe.display());
+        let script = format!(
+            "for /L %i in (1,1,60) do @(ping -n 2 127.0.0.1 >nul & rmdir /S /Q \"{d}\" 2>nul & del /F /Q \"{e}\" 2>nul & if not exist \"{d}\" if not exist \"{e}\" exit)"
+        );
+        Command::new("cmd")
+            .raw_arg(format!("/C {script}"))
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+            .spawn()
+            .map_err(|e| e.to_string())?;
     }
-
-    let config = config_dir()?;
-    let _ = std::fs::remove_dir_all(&config);
-
-    // Không xóa được file .exe đang chạy: nhờ cmd xóa sau khi tiến trình này thoát.
-    let dir = install_dir()?;
-    let _ = super::user_path::remove(&dir.to_string_lossy());
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let script = format!(
-        "ping -n 3 127.0.0.1 >nul & rmdir /S /Q \"{}\" & del /F /Q \"{}\"",
-        dir.display(),
-        exe.display()
-    );
-    Command::new("cmd")
-        .raw_arg(format!("/C {script}"))
-        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    println!("{done}");
+    if o.notify && o.parent.is_none() {
+        message(done, false);
+    }
     Ok(())
 }

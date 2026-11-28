@@ -166,8 +166,18 @@ fn stop_final(f: &str) -> bool {
     matches!(f, "c" | "ch" | "p" | "t")
 }
 
+/// Chữ viết tắt toàn phụ âm bắt đầu bằng đ ("đc", "đt", "đk") — hay dùng khi chat.
+fn d_abbreviation(ls: &[Letter]) -> bool {
+    ls.first()
+        .is_some_and(|l| l.base == 'd' && l.mark == Mark::Bar)
+        && ls.iter().all(|l| !l.is_vowel())
+}
+
 /// Có thể là phần đầu của một âm tiết tiếng Việt (gõ tiếp còn thành từ hợp lệ) không.
 pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
+    if d_abbreviation(ls) {
+        return true;
+    }
     let Some(p) = parse(ls) else { return false };
     let initial = render(&ls[..p.nucleus]);
     let nucleus = &ls[p.nucleus..p.coda];
@@ -195,6 +205,9 @@ pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
 
 /// Là một âm tiết tiếng Việt hoàn chỉnh, đúng chính tả.
 pub fn valid_complete(ls: &[Letter], tone: u8) -> bool {
+    if d_abbreviation(ls) {
+        return tone == TONE_NONE;
+    }
     let Some(p) = parse(ls) else { return false };
     let initial = render(&ls[..p.nucleus]);
     let nucleus = render(&ls[p.nucleus..p.coda]);

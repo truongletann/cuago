@@ -41,22 +41,22 @@ irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps
 
 Script tải `cua.exe` bản mới nhất rồi chạy `cua install`. Windows hỏi quyền Admin **một lần** (để `cua` gõ được cả trong app chạy Admin) — bấm **Yes**. Xong là icon **V** hiện ở khay hệ thống và `cua` tự chạy mỗi lần đăng nhập.
 
-### Cách 2 — tải thủ công
+### Cách 2 — tải về và nhấp đúp
 
 1. Tải [`cua.exe`](https://github.com/truongletann/cuago/releases/latest/download/cua.exe) từ trang [Releases](https://github.com/truongletann/cuago/releases/latest).
-2. Mở PowerShell ở thư mục chứa file, chạy:
+2. **Nhấp đúp** `cua.exe` → hộp thoại hỏi *Cài cua vào máy?* → chọn **Yes**, rồi bấm **Yes** ở hộp quyền Admin của Windows.
 
-   ```powershell
-   .\cua.exe install
-   ```
+Chọn **No** nếu chỉ muốn chạy thử lần này (không cài gì).
 
 > [!NOTE]
 > `cua.exe` chưa được ký số nên lần đầu Windows SmartScreen có thể cảnh báo. Chọn **More info → Run anyway**. Mã nguồn công khai ở repo này, bạn có thể tự build (xem [Phát triển](#-phát-triển)).
 
 > [!TIP]
-> Chỉ muốn thử, chưa muốn cài? Chạy thẳng `.\cua.exe` — tắt bằng chuột phải icon khay → **Thoát cua**.
+> Thích dòng lệnh? Chạy `.\cua.exe install` trong PowerShell cũng được.
 
 ### Gỡ cài đặt
+
+Chuột phải icon khay → **Gỡ cài đặt cua…** → xác nhận. Hoặc bằng dòng lệnh:
 
 ```powershell
 cua uninstall          # dừng cua + bỏ khởi động cùng Windows (giữ cấu hình)
@@ -85,6 +85,7 @@ Mẹo gõ nhanh:
 - **`w` cuối vần** — `luuw` → **lưu**, `huouw` → **hươu**, `nguoiwf` → **người**.
 - **Gõ đúp để lấy lại chữ gốc** — `ass` → `as`, `aaa` → `aa`, `ww` → `w`.
 - **Chữ hoa giữ nguyên** — `Vieejt` → **Việt**, `VIEEJT` → **VIỆT**.
+- **Viết tắt với đ** — `ddc` → **đc**, `ddt` → **đt**.
 - Đặt dấu **kiểu cũ**: hòa, thủy, khỏe.
 
 ### Phím tắt & icon khay
@@ -94,7 +95,7 @@ Mẹo gõ nhanh:
 | `Ctrl` + `Shift` (bấm rồi **nhả**) | Chuyển Anh ↔ Việt. Không ảnh hưởng `Ctrl+Shift+P/F/K…` của IDE |
 | `Esc` | Trả từ đang gõ về đúng các phím đã gõ (vd. lỡ ra `thí` mà muốn `this`) |
 | Click trái icon khay | Chuyển Anh ↔ Việt |
-| Click phải icon khay | Menu: bật/tắt tiếng Việt, **Thoát cua** |
+| Click phải icon khay | Menu: bật/tắt tiếng Việt, **Gỡ cài đặt cua…**, **Thoát cua** |
 
 Icon <img src="assets/tray-v.svg" width="16"> **V** = tiếng Việt, <img src="assets/tray-e.svg" width="16"> **E** = English.
 

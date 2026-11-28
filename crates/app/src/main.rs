@@ -26,10 +26,26 @@ Cách dùng:
 Cấu hình (tùy chọn): %APPDATA%\\cua\\config.toml
 ";
 
+/// Cờ ẩn cho install/uninstall (dùng khi cua tự gọi lại chính nó).
+#[derive(Clone, Copy, Default)]
+struct Setup {
+    /// Hiện hộp thoại báo kết quả (chạy bằng nhấp đúp / từ menu khay).
+    notify: bool,
+    /// PID tiến trình cha đang chờ bản chạy quyền Admin.
+    parent: Option<u32>,
+}
+
 enum Cmd {
-    Run { debug: bool },
-    Install,
-    Uninstall { all: bool },
+    /// `plain`: chạy không kèm tham số nào (nhấp đúp file exe).
+    Run {
+        debug: bool,
+        plain: bool,
+    },
+    Install(Setup),
+    Uninstall {
+        all: bool,
+        setup: Setup,
+    },
     Update,
     Help,
     Version,
@@ -38,28 +54,49 @@ enum Cmd {
 fn parse() -> Result<Cmd, lexopt::Error> {
     use lexopt::prelude::*;
     let mut p = lexopt::Parser::from_env();
-    let mut cmd = Cmd::Run { debug: false };
+    let (mut sub, mut debug, mut all, mut any) = (None, false, false, false);
+    let (mut help, mut version) = (false, false);
+    let mut setup = Setup::default();
     while let Some(arg) = p.next()? {
-        cmd = match (arg, cmd) {
-            (Long("debug"), Cmd::Run { .. }) => Cmd::Run { debug: true },
-            (Long("all"), Cmd::Uninstall { .. }) => Cmd::Uninstall { all: true },
-            (Long("help") | Short('h'), _) => Cmd::Help,
-            (Long("version") | Short('V'), _) => Cmd::Version,
-            (Value(v), Cmd::Run { debug: false }) => match v.to_str() {
-                Some("install") => Cmd::Install,
-                Some("uninstall") => Cmd::Uninstall { all: false },
-                Some("update") => Cmd::Update,
-                _ => return Err(Value(v).unexpected()),
-            },
-            (arg, _) => return Err(arg.unexpected()),
-        };
+        any = true;
+        match arg {
+            Long("debug") => debug = true,
+            Long("all") => all = true,
+            Long("notify") => setup.notify = true,
+            Long("parent") => setup.parent = Some(p.value()?.parse()?),
+            Long("help") | Short('h') => help = true,
+            Long("version") | Short('V') => version = true,
+            Value(v) if sub.is_none() => {
+                sub = Some(match v.to_str() {
+                    Some("install") => "install",
+                    Some("uninstall") => "uninstall",
+                    Some("update") => "update",
+                    _ => return Err(Value(v).unexpected()),
+                })
+            }
+            arg => return Err(arg.unexpected()),
+        }
     }
-    Ok(cmd)
+    Ok(match (help, version, sub) {
+        (true, _, _) => Cmd::Help,
+        (_, true, _) => Cmd::Version,
+        (_, _, Some("install")) => Cmd::Install(setup),
+        (_, _, Some("uninstall")) => Cmd::Uninstall { all, setup },
+        (_, _, Some(_)) => Cmd::Update,
+        (_, _, None) => Cmd::Run { debug, plain: !any },
+    })
 }
+
+const ASK_INSTALL: &str = "Cài cua vào máy?\n\n\
+• Có: cài để cua tự chạy mỗi lần mở máy và gõ được trong ứng dụng chạy quyền Admin \
+(Windows sẽ hỏi quyền Admin một lần).\n\
+• Không: chỉ chạy thử lần này.";
 
 fn main() -> ExitCode {
     #[cfg(windows)]
-    win::attach_console();
+    let has_console = win::attach_console();
+    #[cfg(not(windows))]
+    let has_console = true;
 
     let cmd = match parse() {
         Ok(c) => c,
@@ -77,9 +114,17 @@ fn main() -> ExitCode {
             println!("cua {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Cmd::Run { debug } => run(debug),
-        Cmd::Install => install(),
-        Cmd::Uninstall { all } => uninstall(all),
+        // Nhấp đúp bản chưa cài (không có terminal): hỏi cài hay chỉ chạy thử.
+        Cmd::Run {
+            debug: false,
+            plain: true,
+        } if !has_console && offer_install() => install(Setup {
+            notify: true,
+            parent: None,
+        }),
+        Cmd::Run { debug, .. } => run(debug),
+        Cmd::Install(setup) => install(setup),
+        Cmd::Uninstall { all, setup } => uninstall(all, setup),
         Cmd::Update => Err(
             "lệnh update chưa có: cần chốt repo GitHub phát hành và khóa ký bản cập nhật".into(),
         ),
@@ -88,6 +133,9 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("lỗi: {e}");
+            if !has_console {
+                show_error(&e);
+            }
             ExitCode::FAILURE
         }
     }
@@ -120,13 +168,32 @@ fn run(debug: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn install() -> Result<(), String> {
-    win::setup::install()
+fn offer_install() -> bool {
+    !win::setup::is_installed_copy() && win::setup::ask(ASK_INSTALL)
 }
 
 #[cfg(windows)]
-fn uninstall(all: bool) -> Result<(), String> {
-    win::setup::uninstall(all)
+fn show_error(e: &str) {
+    win::setup::message(&format!("Lỗi: {e}"), true);
+}
+
+#[cfg(windows)]
+fn install(s: Setup) -> Result<(), String> {
+    win::setup::install(win::setup::Opts {
+        notify: s.notify,
+        parent: s.parent,
+    })
+}
+
+#[cfg(windows)]
+fn uninstall(all: bool, s: Setup) -> Result<(), String> {
+    win::setup::uninstall(
+        all,
+        win::setup::Opts {
+            notify: s.notify,
+            parent: s.parent,
+        },
+    )
 }
 
 #[cfg(not(windows))]
@@ -135,11 +202,19 @@ fn run(_debug: bool) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn install() -> Result<(), String> {
+fn offer_install() -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+fn show_error(_e: &str) {}
+
+#[cfg(not(windows))]
+fn install(_s: Setup) -> Result<(), String> {
     run(false)
 }
 
 #[cfg(not(windows))]
-fn uninstall(_all: bool) -> Result<(), String> {
+fn uninstall(_all: bool, _s: Setup) -> Result<(), String> {
     run(false)
 }

@@ -31,16 +31,17 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::apps::AppModes;
 use crate::keys::{self, Kind, Mods, ToggleDetector, vk};
 use inject::{MAGIC, Original};
-use tray::{CMD_QUIT, CMD_TOGGLE, Tray, WM_SAVE_APPS, WM_TRAY};
+use tray::{CMD_QUIT, CMD_TOGGLE, CMD_UNINSTALL, Tray, WM_SAVE_APPS, WM_TRAY};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
 /// Cho phép `println!` hiện ra terminal khi chạy từ dòng lệnh (binary là GUI subsystem).
-pub fn attach_console() {
+/// Trả về false nếu không có terminal cha (chạy bằng nhấp đúp, từ menu khay, Task Scheduler).
+pub fn attach_console() -> bool {
     // SAFETY: không có tiền điều kiện; thất bại (không có console cha) thì bỏ qua.
-    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) != 0 }
 }
 
 struct State {
@@ -316,6 +317,9 @@ fn toggle_from_tray() {
     }
 }
 
+const CONFIRM_UNINSTALL: &str = "Gỡ cua khỏi máy?\n\nSẽ dừng cua, bỏ khởi động cùng Windows, \
+xóa cấu hình (gõ tắt, chế độ theo app) và file cua.exe. Windows sẽ hỏi quyền Admin.";
+
 thread_local! {
     static TASKBAR_CREATED: u32 = {
         let name = wide("TaskbarCreated");
@@ -341,10 +345,17 @@ unsafe extern "system" fn window_proc(
             WM_RBUTTONUP => {
                 let tray = TRAY.with(|t| *t.borrow());
                 if let Some(t) = tray {
-                    match t.menu(vietnamese()) {
+                    match t.menu(vietnamese(), setup::is_installed_copy()) {
                         CMD_TOGGLE => toggle_from_tray(),
                         // SAFETY: kết thúc vòng lặp message của luồng hiện tại.
                         CMD_QUIT => unsafe { PostQuitMessage(0) },
+                        CMD_UNINSTALL => {
+                            if setup::ask(CONFIRM_UNINSTALL)
+                                && let Err(e) = setup::spawn_uninstall_all()
+                            {
+                                setup::message(&format!("Không gỡ được: {e}"), true);
+                            }
+                        }
                         _ => {}
                     }
                 }
