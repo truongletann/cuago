@@ -27,6 +27,7 @@ public static class T {
     if (!Title().EndsWith(" - Notepad")) throw new Exception("foreground changed: " + Title());
     SendInput(2, new[] { K(vk, 0), K(vk, 2) }, Marshal.SizeOf(typeof(INPUT)));
   }
+  public static void Put(IntPtr h, string t) { IntPtr r; SendStr(h, 0xC2, (IntPtr)1, t, 2, 200, out r); }
   public static void Clear(IntPtr h) { IntPtr r; SendMessageTimeoutW(h, 0xB1, IntPtr.Zero, (IntPtr)(-1), 2, 200, out r); SendStr(h, 0xC2, (IntPtr)1, "", 2, 200, out r); }
   public static string Text(IntPtr h) { IntPtr r; SendMessageTimeoutW(h, 0x0E, IntPtr.Zero, IntPtr.Zero, 2, 200, out r); int n = (int)r; var sb = new StringBuilder(n + 2); GetStr(h, 0x0D, (IntPtr)(n + 1), sb, 2, 200, out r); return sb.ToString(); }
 }
@@ -42,6 +43,9 @@ $cases = [ordered]@{
   "xin is " = "xin is "; "xin if " = "xin if "; "nawsng " = "nắng "; "truwowngf " = "trường ";
   "nguoiwf " = "người "; "vieetj nam " = "việt nam "; "ruowuj " = "rượu "; "text " = "text "
 }
+# Có emoji (2 đơn vị UTF-16) đứng trước: vị trí con trỏ phải tính theo UTF-16.
+$emoji = [char]::ConvertFromUtf32(0x1F600) + " "
+$emojiCases = [ordered]@{ "nawsng " = "nắng "; "xin is " = "xin is "; "truwowngf " = "trường " }
 $fail = 0
 try {
   foreach ($delay in 40, 20, 10) {
@@ -57,6 +61,18 @@ try {
       $ok = if ($got -eq $want) { "OK " } else { $fail++; "SAI" }
       "{0} delay={1,2}ms  {2,-12} -> [{3}]" -f $ok, $delay, $keys, $got
     }
+  }
+  foreach ($keys in $emojiCases.Keys) {
+    [T]::Clear($h); Start-Sleep -Milliseconds 300
+    [T]::Put($h, $emoji); Start-Sleep -Milliseconds 300
+    foreach ($ch in $keys.ToCharArray()) {
+      $vk = if ($ch -eq ' ') { 0x20 } else { [int][char]::ToUpper($ch) }
+      [T]::Tap([uint16]$vk); Start-Sleep -Milliseconds 30
+    }
+    Start-Sleep -Milliseconds 700
+    $got = [T]::Text($h); $want = $emoji + $emojiCases[$keys]
+    $ok = if ($got -eq $want) { "OK " } else { $fail++; "SAI" }
+    "{0} emoji        {1,-12} -> [{2}]" -f $ok, $keys, $got
   }
 } catch { "DUNG GIUA CHUNG: $_" }
 "so ca sai: $fail"

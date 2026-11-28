@@ -94,7 +94,9 @@ pub fn focused_edit(deadline: Instant) -> Option<Target> {
 
 impl Target {
     /// Vị trí con trỏ (không có vùng chọn) và nội dung trước con trỏ.
-    fn caret_and_text(&self) -> Option<(usize, Vec<char>)> {
+    /// Vị trí con trỏ (không có vùng chọn) và nội dung, tính theo **đơn vị UTF-16** như chính
+    /// ô soạn thảo (emoji chiếm 2 đơn vị) — so bằng `char` sẽ lệch khi có emoji phía trước.
+    fn caret_and_text(&self) -> Option<(usize, Vec<u16>)> {
         let len = send(self.hwnd, WM_GETTEXTLENGTH, 0, 0)?;
         if len > MAX_LEN {
             return None;
@@ -106,27 +108,19 @@ impl Target {
         }
         let mut buf = vec![0u16; len + 1];
         let n = send(self.hwnd, WM_GETTEXT, buf.len(), buf.as_mut_ptr() as LPARAM)?;
-        let mut text = String::from_utf16_lossy(&buf[..n.min(len)]);
-        if self.rich {
-            text = text.replace("\r\n", "\r");
-        }
-        Some((end, text.chars().collect()))
+        buf.truncate(n.min(len));
+        Some((end, if self.rich { collapse_crlf(&buf) } else { buf }))
     }
 
     /// Thay `deleted` (các ký tự ngay trước con trỏ) bằng `insert`.
     /// Trả về false nếu không làm được — khi đó chưa có gì thay đổi trên màn hình.
     pub fn replace(&self, deleted: &str, insert: &str, deadline: Instant) -> bool {
-        let deleted: Vec<char> = deleted.chars().collect();
-
+        let deleted: Vec<u16> = deleted.encode_utf16().collect();
         let caret = loop {
-            let (caret, text) = match self.caret_and_text() {
-                Some(v) => v,
-                None => return false,
+            let Some((caret, text)) = self.caret_and_text() else {
+                return false;
             };
-            let matches = caret <= text.len()
-                && caret >= deleted.len()
-                && text[caret - deleted.len()..caret] == deleted[..];
-            if matches {
+            if ends_at(&text, caret, &deleted) {
                 break caret;
             }
             if Instant::now() >= deadline {
@@ -134,7 +128,8 @@ impl Target {
             }
             std::thread::sleep(Duration::from_millis(1));
         };
-        if send(self.hwnd, EM_SETSEL, caret - deleted.len(), caret as LPARAM).is_none() {
+        let from = caret - deleted.len();
+        if send(self.hwnd, EM_SETSEL, from, caret as LPARAM).is_none() {
             return false;
         }
         let wide: Vec<u16> = insert.encode_utf16().chain(Some(0)).collect();
@@ -144,5 +139,47 @@ impl Target {
         // Thay thất bại: bỏ vùng chọn để SendInput không gõ đè lên nó.
         let _ = send(self.hwnd, EM_SETSEL, caret, caret as LPARAM);
         false
+    }
+}
+
+/// RichEdit đếm xuống dòng là 1 đơn vị ('\r') nhưng WM_GETTEXT trả "\r\n": bỏ '\n' sau '\r'.
+fn collapse_crlf(text: &[u16]) -> Vec<u16> {
+    let mut out = Vec::with_capacity(text.len());
+    for (i, &u) in text.iter().enumerate() {
+        if u == 0x0A && i > 0 && text[i - 1] == 0x0D {
+            continue;
+        }
+        out.push(u);
+    }
+    out
+}
+
+/// `text[..caret]` kết thúc bằng `deleted` (mọi thứ tính theo đơn vị UTF-16).
+fn ends_at(text: &[u16], caret: usize, deleted: &[u16]) -> bool {
+    caret <= text.len() && caret >= deleted.len() && text[caret - deleted.len()..caret] == *deleted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn u(s: &str) -> Vec<u16> {
+        s.encode_utf16().collect()
+    }
+
+    #[test]
+    fn khop_dung_khi_co_emoji_phia_truoc() {
+        // "😀 viê" — emoji chiếm 2 đơn vị UTF-16, con trỏ ở cuối (vị trí 6, không phải 5).
+        let text = u("😀 viê");
+        assert_eq!(text.len(), 6);
+        assert!(ends_at(&text, 6, &u("ê")));
+        assert!(ends_at(&text, 6, &u("viê")));
+        assert!(!ends_at(&text, 5, &u("ê")));
+    }
+
+    #[test]
+    fn bo_lf_sau_cr_cho_richedit() {
+        assert_eq!(collapse_crlf(&u("a\r\nb\r\n😀c")), u("a\rb\r😀c"));
+        assert_eq!(collapse_crlf(&u("\nx")), u("\nx"));
     }
 }

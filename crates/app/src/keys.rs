@@ -23,6 +23,8 @@ pub mod vk {
     pub const RWIN: u32 = 0x5C;
     pub const NUMPAD0: u32 = 0x60;
     pub const DIVIDE: u32 = 0x6F;
+    pub const F1: u32 = 0x70;
+    pub const F24: u32 = 0x87;
     pub const LSHIFT: u32 = 0xA0;
     pub const RSHIFT: u32 = 0xA1;
     pub const LCONTROL: u32 = 0xA2;
@@ -86,7 +88,8 @@ pub fn classify(v: u32, m: Mods) -> Kind {
         vk::SPACE | vk::RETURN | vk::TAB => Kind::Boundary,
         vk::KEY_0..=vk::KEY_9 | vk::NUMPAD0..=vk::DIVIDE => Kind::Boundary,
         vk::OEM_1..=vk::OEM_3 | vk::OEM_4..=vk::OEM_8 | vk::OEM_102 => Kind::Boundary,
-        vk::PRIOR..=vk::DOWN | vk::INSERT | vk::DELETE => Kind::Reset,
+        // F2 (sửa ô/đổi tên), F3 (tìm), F6 (thanh địa chỉ)… chuyển focus: bỏ từ đang gõ.
+        vk::PRIOR..=vk::DOWN | vk::INSERT | vk::DELETE | vk::F1..=vk::F24 => Kind::Reset,
         _ => Kind::Ignore,
     }
 }
@@ -172,6 +175,13 @@ mod tests {
     }
 
     #[test]
+    fn phim_chuc_nang_reset() {
+        for v in [0x70, 0x71, 0x72, 0x75, 0x87] {
+            assert_eq!(classify(v, NONE), Kind::Reset, "F-key 0x{v:x}");
+        }
+    }
+
+    #[test]
     fn phim_tat_va_dieu_huong_reset() {
         assert_eq!(
             classify(
@@ -194,7 +204,7 @@ mod tests {
         assert_eq!(classify(0x31, NONE), Kind::Boundary); // '1'
         assert_eq!(classify(0xBC, NONE), Kind::Boundary); // ','
         assert_eq!(classify(vk::LSHIFT, NONE), Kind::Ignore);
-        assert_eq!(classify(0x70, NONE), Kind::Ignore); // F1
+        assert_eq!(classify(0x14, NONE), Kind::Ignore); // CapsLock
     }
 
     #[test]
