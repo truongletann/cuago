@@ -175,9 +175,17 @@ impl Word {
                     let mut t = tail.chars().map(|c| c.to_ascii_lowercase());
                     let (undo_key, after) = (t.next(), t.next());
                     let tone_key = undo_key.is_some_and(|k| tone_of(k).is_some());
-                    let deliberate = matches!(after, Some('c' | 'm' | 'n' | 'p' | 't'))
+                    // Phụ âm cuối chỉ tính khi từ kết thúc ngay sau nó ("tess"+"t"); từ ghép
+                    // tiếng Anh dài hơn ("pass"+"port", "off"+"topic") là chữ đôi thật.
+                    let deliberate = (extra == 2
+                        && matches!(after, Some('c' | 'm' | 'n' | 'p' | 't')))
                         || (tone_key && after == undo_key);
-                    english || (extra > 1 && !deliberate && !valid_display(&self.display()))
+                    // Hiện ít hơn phím gõ từ 2 chữ trở lên: đã nuốt cả phím dấu khác trước đó
+                    // ("tariff" → "taif"), không phải hủy dấu 1 phím → tiếng Anh.
+                    let lost = self.raw.chars().count() - self.display().chars().count();
+                    english
+                        || lost >= 2
+                        || (extra > 1 && !deliberate && !valid_display(&self.display()))
                 }
                 Lit::Elongation { gap: true } => extra == 1,
                 _ => false,
@@ -287,11 +295,14 @@ impl Word {
             // Kéo dài chữ ("trờiii"): lặp lại nguyên âm cuối.
             // Chỉ nguyên âm không dấu phụ mới kéo dài được ("trờiii"); "ă"+"a" (await),
             // "ơ"+"o" (cowork) là từ khác.
+            // Và chỉ sau một âm tiết Việt hoàn chỉnh ("trời"+"ii"); "ưo"+"o" (woo) thì không.
+            let before_letters: Vec<Letter> = before.0.iter().map(|c| c.l).collect();
             let elongation = chars::is_vowel(k)
                 && before
                     .0
                     .last()
-                    .is_some_and(|c| c.l.base == k && c.l.mark == Mark::None);
+                    .is_some_and(|c| c.l.base == k && c.l.mark == Mark::None)
+                && syllable::valid_complete(&before_letters, before.1);
             if elongation {
                 let gap = prev_raw.map(|p| p.to_ascii_lowercase()) != Some(k);
                 (self.chs, self.tone) = before;

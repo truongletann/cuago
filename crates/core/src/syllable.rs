@@ -197,7 +197,15 @@ fn spelling_ok(initial: &str, nucleus: &[Letter], fin: &str, complete: bool) -> 
     let only_i = nucleus.len() == 1 && first.base == 'i';
     let final_ok = !(only_i && (fin == "ng" || (complete && fin == "c")));
     let oe = nucleus.len() >= 2 && first.base == 'o' && nucleus[1].base == 'e';
-    initial_ok && final_ok && (!oe || OE_INITIALS.contains(&initial))
+    // "c" không đi với âm đệm /w/ (oa, oă, oe, uâ, uê, uy) — tiếng Việt viết là "qu"
+    // (quát, què, quân, quế, quý): loại "coast" → "coát", "coax" → "cõa".
+    let glide = nucleus.get(1).is_some_and(|second| {
+        (first.base == 'o' && matches!(second.base, 'a' | 'e'))
+            || (first.base == 'u'
+                && ((second.base == 'a' && second.mark == Mark::Hat)
+                    || matches!(second.base, 'e' | 'y')))
+    });
+    initial_ok && final_ok && (!oe || OE_INITIALS.contains(&initial)) && !(initial == "c" && glide)
 }
 
 /// Có thể là phần đầu của một âm tiết tiếng Việt (gõ tiếp còn thành từ hợp lệ) không.

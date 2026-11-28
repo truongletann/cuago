@@ -41,9 +41,22 @@ pub struct Engine {
     /// Trạng thái trước mỗi phím của từ hiện tại (từ, chữ đang hiện), để Backspace quay lại
     /// đúng trạng thái cũ (giữ phím gốc, dấu móc) thay vì dựng lại từ chữ đang hiện.
     history: Vec<(Word, String)>,
-    /// Đang trong cụm code (sau `_`, `::`, `://`): không bỏ dấu tới khoảng trắng.
+    /// Đang trong cụm code (sau `_`, `::`, `://`, `@`…): không bỏ dấu tới khoảng trắng.
     code: bool,
+    /// Phím gốc của `token` (để trả cả cụm về nguyên văn khi phát hiện là code).
+    token_raw: String,
+    /// Cụm vào chế độ code vì có chữ ngay sau dấu chấm ("test.rs", "req.post").
+    code_from_dot: bool,
+    /// Từ hiện tại đã bấm Esc: không bung macro.
+    escaped: bool,
 }
+
+/// Đuôi file / tên miền quen thuộc: "x.<đuôi>" là tên file hoặc địa chỉ, trả cả cụm về phím gốc.
+const EXTENSIONS: &[&str] = &[
+    "rs", "ts", "tsx", "js", "jsx", "py", "md", "go", "c", "h", "cpp", "cs", "java", "kt", "rb",
+    "php", "css", "scss", "html", "json", "toml", "yaml", "yml", "xml", "txt", "sh", "ps1", "exe",
+    "dll", "lock", "sql", "com", "io", "vn", "net", "org", "dev", "app",
+];
 
 impl Default for Engine {
     fn default() -> Self {
@@ -76,6 +89,9 @@ impl Engine {
             macros: HashMap::new(),
             history: Vec::new(),
             code: false,
+            token_raw: String::new(),
+            code_from_dot: false,
+            escaped: false,
         }
     }
 
@@ -88,13 +104,16 @@ impl Engine {
     pub fn reset(&mut self) {
         self.end_word();
         self.token.clear();
+        self.token_raw.clear();
         self.code = false;
+        self.code_from_dot = false;
     }
 
     fn end_word(&mut self) {
         self.word = Word::new();
         self.shown.clear();
         self.history.clear();
+        self.escaped = false;
     }
 
     /// Chuỗi đang hiện của từ hiện tại (dùng cho chế độ --debug).
@@ -107,6 +126,11 @@ impl Engine {
     pub fn press(&mut self, c: char) -> Action {
         if !c.is_ascii_alphabetic() {
             return self.commit(c);
+        }
+        // Chữ ngay sau dấu chấm không có khoảng trắng ("test.rs", "req.post"): phần sau là code.
+        if !self.code && self.word.is_empty() && self.token.ends_with('.') {
+            self.code = true;
+            self.code_from_dot = true;
         }
         if self.code && self.word.is_empty() {
             self.word.force_raw();
@@ -127,31 +151,51 @@ impl Engine {
 
     /// Kết thúc từ: khôi phục tiếng Anh nếu cần, bung macro nếu gõ khoảng trắng, rồi cho phím đi.
     fn commit(&mut self, c: char) -> Action {
-        // Dấu hiệu code dính liền chữ: snake_case, đường dẫn Rust "::", URL "://".
+        let raw = self.word.raw().to_string();
+        let leading = self.token.is_empty() && self.shown.is_empty();
+        // Dấu hiệu code dính liền chữ (không có trong cách viết tiếng Việt):
+        // snake_case, "\", email/handle "@", "#tag"/"$var"/"--flag" đầu cụm, đường dẫn bắt đầu
+        // bằng "/" hoặc có từ 2 dấu "/" (giữ "anh/chị"), Rust "::", URL "://".
         let code_mark = c == '_'
             || c == '\\'
+            || c == '@'
+            || (matches!(c, '#' | '$') && leading)
+            || (c == '-' && self.token == "-" && self.shown.is_empty())
+            || (c == '/' && (leading || self.token.contains('/')))
             || (matches!(c, ':' | '/') && self.shown.is_empty() && self.token.ends_with(':'));
-        let restore = self.word.should_restore()
-            || (code_mark && self.word.raw().is_ascii() && self.shown != self.word.raw());
-        let word = if restore {
-            self.word.raw().to_string()
+        let entering_code = code_mark && !self.code;
+        let changed = raw.is_ascii() && self.shown != raw;
+        // Dấu nháy đơn sau từ: từ rút gọn tiếng Anh ("isn't", "hasn't").
+        let restore_word = self.word.should_restore() || ((code_mark || c == '\'') && changed);
+        // Kết thúc cụm "x.<đuôi file/tên miền>": trả cả cụm về phím gốc ("test.rs").
+        let ext = self.code_from_dot
+            && c.is_whitespace()
+            && EXTENSIONS.contains(&raw.to_ascii_lowercase().as_str());
+        let restore_token =
+            (entering_code || ext) && self.token != self.token_raw && self.token_raw.is_ascii();
+
+        let word = if restore_word || ext {
+            raw.clone()
         } else {
             self.shown.clone()
         };
-        let full = format!("{}{word}", self.token);
+        let prefix = if restore_token {
+            &self.token_raw
+        } else {
+            &self.token
+        };
+        let full = format!("{prefix}{word}");
+        let on_screen = format!("{}{}", self.token, self.shown);
 
         let action = match self.macros.get(&full) {
-            Some(expansion) if c.is_whitespace() => {
-                let removed = format!("{}{}", self.token, self.shown);
-                Action {
-                    delete: removed.chars().count(),
-                    removed,
-                    insert: expansion.clone(),
-                    pass: true,
-                }
-            }
-            _ if restore => {
-                let mut a = diff(&self.shown, &word);
+            Some(expansion) if c.is_whitespace() && !self.escaped => Action {
+                delete: on_screen.chars().count(),
+                removed: on_screen,
+                insert: expansion.clone(),
+                pass: true,
+            },
+            _ if restore_token || full != on_screen => {
+                let mut a = diff(&on_screen, &full);
                 a.pass = true;
                 a
             }
@@ -161,10 +205,18 @@ impl Engine {
         self.code |= code_mark;
         if c.is_whitespace() {
             self.token.clear();
+            self.token_raw.clear();
             self.code = false;
+            self.code_from_dot = false;
         } else {
             self.token = full;
             self.token.push(c);
+            if restore_token {
+                self.token_raw = self.token.clone();
+            } else {
+                self.token_raw.push_str(&raw);
+                self.token_raw.push(c);
+            }
         }
         action
     }
@@ -187,6 +239,8 @@ impl Engine {
             }
         } else {
             self.token.pop();
+            // Không biết chắc phím gốc của ký tự vừa xóa: coi phần còn lại đúng như đang hiện.
+            self.token_raw = self.token.clone();
         }
         Action::pass()
     }
@@ -199,6 +253,7 @@ impl Engine {
         let raw = self.word.raw().to_string();
         let mut a = diff(&self.shown, &raw);
         a.pass = true;
+        self.escaped = true;
         self.word.force_raw();
         self.shown = raw;
         a
