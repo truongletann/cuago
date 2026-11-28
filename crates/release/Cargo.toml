@@ -1,0 +1,10 @@
+[package]
+name = "cua-release"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Công cụ cho người phát hành: tạo khóa ký, ký cua.exe. Không nằm trong cua.exe.
+[dependencies]
+ed25519-compact = "2.6.1"

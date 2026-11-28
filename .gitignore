@@ -1,3 +1,6 @@
 /target
 /_ref
 .claude/settings.local.json
+
+# Khóa ký bản phát hành (không bao giờ commit)
+*.key

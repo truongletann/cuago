@@ -6,6 +6,7 @@
 mod apps;
 mod install;
 mod keys;
+mod update;
 #[cfg(windows)]
 mod win;
 
@@ -20,19 +21,20 @@ Cách dùng:
   cua install            đăng ký chạy cùng Windows (hỏi quyền Admin 1 lần)
   cua uninstall          gỡ khởi động cùng Windows, dừng cua
   cua uninstall --all    như trên + xóa cấu hình và chính file cua.exe
-  cua update             (chưa có) — để cập nhật: chạy lại lệnh cài bản mới
+  cua update             tải bản mới từ GitHub, kiểm chữ ký rồi cài
+  cua update --check     chỉ kiểm tra có bản mới không
   cua --version
 
 Cấu hình (tùy chọn): %APPDATA%\\cua\\config.toml
 ";
 
 /// Cờ ẩn cho install/uninstall (dùng khi cua tự gọi lại chính nó).
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Setup {
     /// Hiện hộp thoại báo kết quả (chạy bằng nhấp đúp / từ menu khay).
     notify: bool,
     /// PID tiến trình cha đang chờ bản chạy quyền Admin.
-    parent: Option<u32>,
+    parent: Vec<u32>,
 }
 
 enum Cmd {
@@ -46,7 +48,9 @@ enum Cmd {
         all: bool,
         setup: Setup,
     },
-    Update,
+    Update {
+        check: bool,
+    },
     Help,
     Version,
 }
@@ -55,6 +59,7 @@ fn parse() -> Result<Cmd, lexopt::Error> {
     use lexopt::prelude::*;
     let mut p = lexopt::Parser::from_env();
     let (mut sub, mut debug, mut all, mut any) = (None, false, false, false);
+    let mut check = false;
     let (mut help, mut version) = (false, false);
     let mut setup = Setup::default();
     while let Some(arg) = p.next()? {
@@ -63,7 +68,8 @@ fn parse() -> Result<Cmd, lexopt::Error> {
             Long("debug") => debug = true,
             Long("all") => all = true,
             Long("notify") => setup.notify = true,
-            Long("parent") => setup.parent = Some(p.value()?.parse()?),
+            Long("parent") => setup.parent.push(p.value()?.parse()?),
+            Long("check") => check = true,
             Long("help") | Short('h') => help = true,
             Long("version") | Short('V') => version = true,
             Value(v) if sub.is_none() => {
@@ -82,13 +88,10 @@ fn parse() -> Result<Cmd, lexopt::Error> {
         (_, true, _) => Cmd::Version,
         (_, _, Some("install")) => Cmd::Install(setup),
         (_, _, Some("uninstall")) => Cmd::Uninstall { all, setup },
-        (_, _, Some(_)) => Cmd::Update,
+        (_, _, Some(_)) => Cmd::Update { check },
         (_, _, None) => Cmd::Run { debug, plain: !any },
     })
 }
-
-const UPDATE_HINT: &str = "lệnh update chưa có. Để cập nhật, chạy lại lệnh cài:\n  \
-irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps1 | iex";
 
 const ASK_INSTALL: &str = "Cài cua vào máy?\n\n\
 • Có: cài để cua tự chạy mỗi lần mở máy và gõ được trong ứng dụng chạy quyền Admin \
@@ -123,12 +126,12 @@ fn main() -> ExitCode {
             plain: true,
         } if !has_console && offer_install() => install(Setup {
             notify: true,
-            parent: None,
+            parent: Vec::new(),
         }),
         Cmd::Run { debug, .. } => run(debug),
         Cmd::Install(setup) => install(setup),
         Cmd::Uninstall { all, setup } => uninstall(all, setup),
-        Cmd::Update => Err(UPDATE_HINT.into()),
+        Cmd::Update { check } => update(check),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -195,6 +198,16 @@ fn uninstall(all: bool, s: Setup) -> Result<(), String> {
             parent: s.parent,
         },
     )
+}
+
+#[cfg(windows)]
+fn update(check: bool) -> Result<(), String> {
+    win::setup::update(check)
+}
+
+#[cfg(not(windows))]
+fn update(_check: bool) -> Result<(), String> {
+    run(false)
 }
 
 #[cfg(not(windows))]

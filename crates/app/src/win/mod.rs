@@ -2,6 +2,7 @@
 
 mod edit_channel;
 mod foreground;
+mod http;
 mod inject;
 pub mod setup;
 mod tray;

@@ -6,10 +6,11 @@ license.workspace = true
 
 [dependencies]
 cua-core = { path = "../core" }
+ed25519-compact = { version = "2.6.1", default-features = false, features = ["opt_size"] }
 lexopt = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_Accessibility"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_Accessibility", "Win32_Networking_WinHttp"] }
 
 [build-dependencies]
 embed-resource = "3.0.12"

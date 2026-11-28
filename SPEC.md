@@ -45,7 +45,7 @@
 - **Bộ lệnh CLI tích hợp sẵn trong binary:**
   - `app install`: Tự đăng ký khởi động cùng hệ thống. Trên Windows, tạo Task Scheduler chạy với quyền cao nhất để gõ được mượt mà trong Terminal Admin / Task Manager (vượt UIPI). Lần `install` đầu cần xác nhận UAC một lần; các lần khởi động sau không hiện UAC. Trên macOS (giai đoạn sau), tạo LaunchAgent.
   - `app uninstall --all`: Dừng tiến trình đang chạy, gỡ khởi động cùng hệ thống, xóa sạch file config/macro và tự xóa binary — không để lại thư mục rác.
-  - `app update`: Kiểm tra bản mới trên GitHub Releases, tải về, **xác thực chữ ký ed25519** (khóa công khai nhúng trong binary) rồi mới thay thế nóng. Chỉ chạy khi người dùng gọi lệnh, không tự cập nhật ngầm.
+  - `app update`: Kiểm tra bản mới trên GitHub Releases, tải về, **xác thực chữ ký ed25519** (khóa công khai nhúng trong binary) rồi mới thay thế nóng. Chỉ chạy khi người dùng gọi lệnh, không tự cập nhật ngầm. Tìm bản mới qua chuyển hướng của `releases/latest` (không cần JSON); bản phát hành phải kèm `cua.exe.sig` (ký bằng `cua-release sign`). `cua update --check` chỉ kiểm tra.
   - `app --debug`: Chạy ở chế độ gỡ lỗi, in ra terminal chuỗi phím bắt được, trạng thái buffer và số phím Backspace đã gửi để dễ bắt bệnh trên từng app cụ thể.
 
 ### Ngoài phạm vi v1

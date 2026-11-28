@@ -56,18 +56,17 @@ Chọn **No** nếu chỉ muốn chạy thử lần này (không cài gì).
 
 ### Cập nhật lên bản mới
 
-Chạy lại một trong hai cách cài ở trên — bản mới thay bản cũ, **giữ nguyên** gõ tắt và lựa chọn Anh/Việt theo từng app:
-
 ```powershell
-irm https://raw.githubusercontent.com/truongletann/cuago/main/scripts/install.ps1 | iex
+cua update            # tải bản mới nhất, kiểm chữ ký rồi cài (Windows hỏi quyền Admin một lần)
+cua update --check    # chỉ xem có bản mới không
 ```
 
-Hoặc tải `cua.exe` mới từ [Releases](https://github.com/truongletann/cuago/releases/latest) rồi nhấp đúp → **Yes**.
-
-Xem đang dùng bản nào: `cua --version`. Những gì thay đổi ở từng bản: trang [Releases](https://github.com/truongletann/cuago/releases).
+Bản mới thay bản cũ và **giữ nguyên** gõ tắt, lựa chọn Anh/Việt theo từng app. `cua` chỉ cài file `cua.exe` có **chữ ký ed25519** khớp khóa công khai nhúng sẵn trong chương trình — file bị sửa hay giả mạo sẽ bị từ chối. Không có cập nhật ngầm: chỉ chạy khi bạn gõ lệnh.
 
 > [!NOTE]
-> Lệnh `cua update` (tự kiểm tra và tải bản mới) chưa có trong bản hiện tại.
+> Bản v0.1.3 trở về trước chưa có lệnh `cua update`: hãy cập nhật một lần bằng cách chạy lại lệnh cài ở trên (hoặc tải `cua.exe` mới rồi nhấp đúp). Từ v0.1.4 trở đi dùng `cua update`.
+
+Xem đang dùng bản nào: `cua --version`. Những gì thay đổi ở từng bản: trang [Releases](https://github.com/truongletann/cuago/releases).
 
 ### Gỡ cài đặt
 
@@ -193,6 +192,7 @@ cargo build --release          # → target\release\cua.exe
 |---|---|
 | `crates/core` | Engine Telex thuần Rust: luật dấu, đặt dấu, kiểm tra âm tiết, khôi phục tiếng Anh, macro, đọc config. Không phụ thuộc hệ điều hành, phủ unit test. |
 | `crates/app` | Tầng Windows: keyboard/mouse hook, gửi phím, icon khay, nhớ theo app, `install`/`uninstall`. |
+| `crates/release` | `cua-release`: công cụ của người phát hành (tạo khóa ký, ký `cua.exe`). Không nằm trong `cua.exe`. |
 | `tools/` | Script test đầu-cuối gõ tự động vào ô nhập và Notepad. |
 
 Yêu cầu chi tiết: [SPEC.md](SPEC.md) · Quy tắc đóng góp code: [CLAUDE.md](CLAUDE.md).

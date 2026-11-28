@@ -16,6 +16,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::wide;
 use crate::install::{TASK_NAME, task_xml};
+use crate::update::{REPO, is_newer, tag_from_location, verify};
+
+use super::http;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -91,18 +94,18 @@ fn write_task_xml(xml: &str) -> Result<PathBuf, String> {
 }
 
 /// Tùy chọn chung cho install/uninstall.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct Opts {
     /// Hiện hộp thoại báo kết quả (khi chạy bằng nhấp đúp / từ menu khay, không có terminal).
     pub notify: bool,
     /// PID tiến trình cha đang chờ bản chạy quyền Admin — không được dừng nó.
-    pub parent: Option<u32>,
+    pub parent: Vec<u32>,
 }
 
 /// Dừng các bản `cua` khác đang chạy (trừ chính tiến trình này và tiến trình cha).
-fn stop_others(parent: Option<u32>) {
+fn stop_others(parent: &[u32]) {
     let mut args = vec!["/F".to_string(), "/IM".into(), "cua.exe".into()];
-    for pid in std::iter::once(std::process::id()).chain(parent) {
+    for pid in std::iter::once(std::process::id()).chain(parent.iter().copied()) {
         args.push("/FI".into());
         args.push(format!("PID ne {pid}"));
     }
@@ -111,8 +114,16 @@ fn stop_others(parent: Option<u32>) {
 }
 
 /// Chạy lại với quyền Admin, báo PID của mình để bản con không dừng nhầm.
-fn elevate(command: &str) -> Result<u32, String> {
-    relaunch_elevated(&format!("{command} --parent {}", std::process::id()))
+fn elevate(command: &str, parent: &[u32]) -> Result<u32, String> {
+    let mut args = command.to_string();
+    for pid in parent
+        .iter()
+        .copied()
+        .chain(std::iter::once(std::process::id()))
+    {
+        args.push_str(&format!(" --parent {pid}"));
+    }
+    relaunch_elevated(&args)
 }
 
 /// Hộp thoại thông báo (dùng khi không có terminal).
@@ -171,7 +182,7 @@ const INSTALLED_MSG: &str = "Đã cài cua. Icon V ở khay hệ thống; Ctrl+S
 
 pub fn install(o: Opts) -> Result<(), String> {
     if !is_admin() {
-        return match elevate("install")? {
+        return match elevate("install", &o.parent)? {
             0 => {
                 println!("{INSTALLED_MSG}");
                 if o.notify {
@@ -186,7 +197,7 @@ pub fn install(o: Opts) -> Result<(), String> {
     let target = dir.join("cua.exe");
     let current = std::env::current_exe().map_err(|e| e.to_string())?;
 
-    stop_others(o.parent);
+    stop_others(&o.parent);
     if !same_file(&current, &target) {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::copy(&current, &target).map_err(|e| format!("không chép được binary: {e}"))?;
@@ -217,7 +228,7 @@ pub fn install(o: Opts) -> Result<(), String> {
     }
     println!("Đã cài vào {}", target.display());
     // Chạy thẳng với quyền Admin (không có tiến trình cha chờ) thì tự báo.
-    if o.notify && o.parent.is_none() {
+    if o.notify && o.parent.is_empty() {
         message(INSTALLED_MSG, false);
     }
     Ok(())
@@ -238,7 +249,7 @@ pub fn uninstall(all: bool, o: Opts) -> Result<(), String> {
     };
     if !is_admin() {
         let command = if all { "uninstall --all" } else { "uninstall" };
-        return match elevate(command)? {
+        return match elevate(command, &o.parent)? {
             0 => {
                 println!("{done}");
                 if o.notify {
@@ -249,7 +260,7 @@ pub fn uninstall(all: bool, o: Opts) -> Result<(), String> {
             c => Err(format!("gỡ cài đặt thất bại (mã {c})")),
         };
     }
-    stop_others(o.parent);
+    stop_others(&o.parent);
     // Task có thể chưa từng được tạo: bỏ qua lỗi.
     let _ = run("schtasks", &["/Delete", "/TN", TASK_NAME, "/F"]);
     if all {
@@ -270,8 +281,84 @@ pub fn uninstall(all: bool, o: Opts) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     println!("{done}");
-    if o.notify && o.parent.is_none() {
+    if o.notify && o.parent.is_empty() {
         message(done, false);
     }
     Ok(())
+}
+
+/// Phiên bản đang chạy. Bản debug cho phép giả lập bản cũ (`CUA_TEST_VERSION`) để thử cập nhật.
+fn current_version() -> String {
+    if cfg!(debug_assertions)
+        && let Ok(v) = std::env::var("CUA_TEST_VERSION")
+    {
+        return v;
+    }
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+fn download(path: &str) -> Result<Vec<u8>, String> {
+    let r = http::get("github.com", path, true)?;
+    if r.status != 200 {
+        return Err(format!(
+            "tải https://github.com{path} lỗi HTTP {}",
+            r.status
+        ));
+    }
+    Ok(r.body)
+}
+
+/// `cua update`: tìm bản mới nhất trên GitHub Releases, tải `cua.exe` + `cua.exe.sig`, kiểm chữ
+/// ký bằng khóa công khai nhúng sẵn, rồi chạy bản mới với `install` (thay bản cũ, giữ cấu hình).
+/// `check`: chỉ kiểm tra và tải thử, không cài.
+pub fn update(check: bool) -> Result<(), String> {
+    let current = current_version();
+    println!("Đang dùng cua {current}. Kiểm tra bản mới trên GitHub…");
+    let latest = http::get("github.com", &format!("/{REPO}/releases/latest"), false)?;
+    let tag = latest
+        .location
+        .as_deref()
+        .and_then(tag_from_location)
+        .ok_or("không đọc được phiên bản mới nhất từ GitHub")?
+        .to_string();
+    if !is_newer(&tag, &current) {
+        println!("Bạn đang dùng bản mới nhất ({tag}).");
+        return Ok(());
+    }
+
+    let base = format!("/{REPO}/releases/download/{tag}/cua.exe");
+    let exe = download(&base)?;
+    let sig = download(&format!("{base}.sig"))
+        .map_err(|e| format!("{e}\nBản {tag} không có chữ ký — không cài."))?;
+    if !verify(&exe, &sig) {
+        return Err(format!(
+            "chữ ký của bản {tag} KHÔNG hợp lệ — đã hủy, không cài. Hãy báo tại https://github.com/{REPO}/issues"
+        ));
+    }
+    println!("Đã tải {tag} ({} KB), chữ ký hợp lệ.", exe.len() / 1024);
+    if check {
+        println!("Chạy `cua update` để cài bản mới.");
+        return Ok(());
+    }
+
+    let dir = std::env::temp_dir().join(format!("cua-update-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("cua.exe");
+    std::fs::write(&path, &exe).map_err(|e| e.to_string())?;
+    // Bản mới tự cài (dừng bản cũ, chép đè, đăng ký lại); báo PID mình để không bị dừng nhầm.
+    let status = Command::new(&path)
+        .args(["install", "--parent", &std::process::id().to_string()])
+        .status()
+        .map_err(|e| format!("không chạy được bản mới: {e}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    match status? {
+        s if s.success() => {
+            println!("Đã cập nhật lên {tag}.");
+            Ok(())
+        }
+        s => Err(format!(
+            "cài bản mới thất bại (mã {})",
+            s.code().unwrap_or(-1)
+        )),
+    }
 }
