@@ -247,3 +247,26 @@ fn go_dup_huy_dau_giua_tu() {
         ("nhaaaa ", "nhaaaa "),
     ]);
 }
+
+#[test]
+fn mot_luat_go_dup_phim_dau() {
+    // Phím dấu gõ 2 lần liền = 1 chữ, áp dụng cho mọi từ.
+    check(&[
+        ("tesst ", "test "),
+        ("errror ", "error "),
+        ("passs ", "pass "),
+        ("bufffer ", "buffer "),
+        ("sesssion ", "session "),
+        ("lisst ", "list "),
+        ("russt ", "rust "),
+        ("test~ ", "test "),
+    ]);
+    // Gõ bình thường vẫn tự nhận tiếng Anh.
+    check(&[
+        ("error ", "error "),
+        ("pass ", "pass "),
+        ("buffer ", "buffer "),
+    ]);
+    // Nguyên âm lặp là kéo dài chữ, không theo luật này.
+    check(&[("nhaaaa ", "nhaaaa "), ("troiwfiii ", "trờiiii ")]);
+}

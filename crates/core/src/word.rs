@@ -169,9 +169,14 @@ impl Word {
                 //   dấu, giữ 1 chữ như Telex chuẩn ("tess"+"t" → "test", "xoo"+"ng" → "xoong");
                 // - còn lại (nguyên âm, l, s…) là chữ đôi tiếng Anh ("err"+"or", "off"+"line")
                 //   → trả phím gốc, trừ khi ra chữ Việt hợp lệ.
+                // - phím dấu (s f r x j) gõ thêm lần nữa ngay sau cặp đúp ("errr"+"or",
+                //   "sss"): người dùng dùng luật "gõ đúp phím dấu = 1 chữ" → giữ chữ đang hiện.
                 Lit::Undo => {
-                    let after = tail.chars().nth(1).map(|c| c.to_ascii_lowercase());
-                    let deliberate = matches!(after, Some('c' | 'm' | 'n' | 'p' | 't'));
+                    let mut t = tail.chars().map(|c| c.to_ascii_lowercase());
+                    let (undo_key, after) = (t.next(), t.next());
+                    let tone_key = undo_key.is_some_and(|k| tone_of(k).is_some());
+                    let deliberate = matches!(after, Some('c' | 'm' | 'n' | 'p' | 't'))
+                        || (tone_key && after == undo_key);
                     english || (extra > 1 && !deliberate && !valid_display(&self.display()))
                 }
                 Lit::Elongation { gap: true } => extra == 1,

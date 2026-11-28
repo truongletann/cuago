@@ -124,11 +124,18 @@ Icon <img src="assets/tray-v.svg" width="16"> **V** = tiếng Việt, <img src="
 - Mặc định **V** ở mọi app khác (Chrome, Edge, Zalo, Slack, Word…).
 - Đang ở VS Code muốn viết comment tiếng Việt? Bấm `Ctrl+Shift` → **V**. `cua` nhớ lựa chọn này cho VS Code, lần sau mở lại vẫn là **V**.
 
-### Tự khôi phục tiếng Anh
+### Gõ chữ tiếng Anh khi đang ở chế độ V
 
-Gõ ở chế độ **V** mà là từ tiếng Anh, `cua` tự trả về nguyên văn: `text`, `class`, `return`, `keep`, `world`, `is`, `if`, `of`… Biến `camelCase` như `getString`, `userId` cũng không bị đụng.
+**Cứ gõ bình thường.** `cua` tự trả từ tiếng Anh về nguyên văn khi gõ Space: `error`, `buffer`, `session`, `class`, `return`, `pass`, `diff`, `is`, `if`, `of`… `camelCase` (`getString`), `snake_case` (`max_width`), `std::io`, URL cũng không bị đụng.
 
-Giới hạn: từ tiếng Anh trùng với chữ Việt thật thì giữ chữ Việt — `this` → *thí*, `mix` → *mĩ*, `as` → *á*. Gặp thì bấm `Esc`, hoặc chuyển sang **E** khi code.
+**Chỉ khi từ tiếng Anh trùng chữ Việt thật** (`test` → *tét*, `list` → *lít*, `rust` → *rút*, `this` → *thí*) thì `cua` giữ chữ Việt. Khi đó dùng một trong hai cách:
+
+| Cách | Ví dụ |
+|---|---|
+| **Gõ phím dấu 2 lần liền = 1 chữ cái** (s f r x j) | `tesst` → test, `lisst` → list, `russt` → rust |
+| Gõ xong bấm **`Esc`** → trả về đúng các phím đã gõ | `test` + `Esc` → test |
+
+Luật gõ đúp áp dụng cho mọi từ, nên gõ đúp ở từ tiếng Anh có sẵn chữ đôi cũng ra đúng: `errror` → error, `passs` → pass. Đang viết code nhiều thì chuyển hẳn sang **E** (`Ctrl+Shift`) cho nhanh.
 
 ### Gõ tắt & cấu hình (tùy chọn)
 
