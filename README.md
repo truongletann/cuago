@@ -61,6 +61,8 @@ cua update            # tải bản mới nhất, kiểm chữ ký rồi cài (W
 cua update --check    # chỉ xem có bản mới không
 ```
 
+Hoặc chuột phải icon khay → **Kiểm tra cập nhật…**.
+
 Bản mới thay bản cũ và **giữ nguyên** gõ tắt, lựa chọn Anh/Việt theo từng app. `cua` chỉ cài file `cua.exe` có **chữ ký ed25519** khớp khóa công khai nhúng sẵn trong chương trình — file bị sửa hay giả mạo sẽ bị từ chối. Không có cập nhật ngầm: chỉ chạy khi bạn gõ lệnh.
 
 > [!NOTE]
@@ -109,7 +111,8 @@ Mẹo gõ nhanh:
 | `Ctrl` + `Shift` (bấm rồi **nhả**) | Chuyển Anh ↔ Việt. Không ảnh hưởng `Ctrl+Shift+P/F/K…` của IDE |
 | `Esc` | Trả từ đang gõ về đúng các phím đã gõ (vd. lỡ ra `thí` mà muốn `this`) |
 | Click trái icon khay | Chuyển Anh ↔ Việt |
-| Click phải icon khay | Menu: bật/tắt tiếng Việt, **Gỡ cài đặt cua…**, **Thoát cua** |
+| Rê chuột lên icon khay | Xem phiên bản đang chạy và chế độ hiện tại |
+| Click phải icon khay | Menu: phiên bản, bật/tắt tiếng Việt, **Kiểm tra cập nhật…**, **Gỡ cài đặt cua…**, **Thoát cua** |
 
 Icon <img src="assets/tray-v.svg" width="16"> **V** = tiếng Việt, <img src="assets/tray-e.svg" width="16"> **E** = English.
 

@@ -9,7 +9,7 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, GetCursorPos, GetSystemMetrics,
-    HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+    HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
     RegisterClassW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WNDCLASSW, WNDPROC,
 };
@@ -23,6 +23,7 @@ pub const WM_SAVE_APPS: u32 = WM_APP + 2;
 pub const CMD_TOGGLE: i32 = 1;
 pub const CMD_QUIT: i32 = 2;
 pub const CMD_UNINSTALL: i32 = 3;
+pub const CMD_UPDATE: i32 = 4;
 
 const ICON_V: u16 = 2;
 const ICON_E: u16 = 3;
@@ -99,11 +100,12 @@ impl Tray {
         d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         d.uCallbackMessage = WM_TRAY;
         d.hIcon = if vietnamese { self.icon_v } else { self.icon_e };
-        let tip = if vietnamese {
-            "cua — Tiếng Việt (Ctrl+Shift)"
+        let mode = if vietnamese {
+            "Tiếng Việt"
         } else {
-            "cua — English (Ctrl+Shift)"
+            "English"
         };
+        let tip = format!("cua {} — {mode} (Ctrl+Shift)", env!("CARGO_PKG_VERSION"));
         for (dst, src) in d.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
             *dst = src;
         }
@@ -126,18 +128,24 @@ impl Tray {
     }
 
     /// Hiện menu chuột phải, trả về lệnh được chọn (0 nếu đóng menu).
-    /// `installed`: đang chạy bản đã cài → có mục gỡ cài đặt.
+    /// Dòng đầu là phiên bản đang chạy (mờ, không bấm được).
+    /// `installed`: đang chạy bản đã cài → có mục kiểm tra cập nhật và gỡ cài đặt.
     pub fn menu(&self, vietnamese: bool, installed: bool) -> i32 {
         let toggle = wide("Tiếng Việt\tCtrl+Shift");
         let quit = wide("Thoát cua");
         let uninstall = wide("Gỡ cài đặt cua…");
+        let update = wide("Kiểm tra cập nhật…");
+        let version = wide(concat!("cua v", env!("CARGO_PKG_VERSION")));
         // SAFETY: tạo/hủy menu cục bộ; chuỗi sống tới hết hàm; hwnd là cửa sổ khay của ta.
         unsafe {
             let menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, version.as_ptr());
+            AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
             let flags = MF_STRING | if vietnamese { MF_CHECKED } else { 0 };
             AppendMenuW(menu, flags, CMD_TOGGLE as usize, toggle.as_ptr());
             AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
             if installed {
+                AppendMenuW(menu, MF_STRING, CMD_UPDATE as usize, update.as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_UNINSTALL as usize, uninstall.as_ptr());
             }
             AppendMenuW(menu, MF_STRING, CMD_QUIT as usize, quit.as_ptr());

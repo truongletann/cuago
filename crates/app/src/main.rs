@@ -50,6 +50,7 @@ enum Cmd {
     },
     Update {
         check: bool,
+        notify: bool,
     },
     Help,
     Version,
@@ -88,7 +89,10 @@ fn parse() -> Result<Cmd, lexopt::Error> {
         (_, true, _) => Cmd::Version,
         (_, _, Some("install")) => Cmd::Install(setup),
         (_, _, Some("uninstall")) => Cmd::Uninstall { all, setup },
-        (_, _, Some(_)) => Cmd::Update { check },
+        (_, _, Some(_)) => Cmd::Update {
+            check,
+            notify: setup.notify,
+        },
         (_, _, None) => Cmd::Run { debug, plain: !any },
     })
 }
@@ -131,7 +135,7 @@ fn main() -> ExitCode {
         Cmd::Run { debug, .. } => run(debug),
         Cmd::Install(setup) => install(setup),
         Cmd::Uninstall { all, setup } => uninstall(all, setup),
-        Cmd::Update { check } => update(check),
+        Cmd::Update { check, notify } => update(check, notify),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -201,12 +205,12 @@ fn uninstall(all: bool, s: Setup) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn update(check: bool) -> Result<(), String> {
-    win::setup::update(check)
+fn update(check: bool, notify: bool) -> Result<(), String> {
+    win::setup::update(check, notify)
 }
 
 #[cfg(not(windows))]
-fn update(_check: bool) -> Result<(), String> {
+fn update(_check: bool, _notify: bool) -> Result<(), String> {
     run(false)
 }
 

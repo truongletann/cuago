@@ -33,7 +33,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::apps::AppModes;
 use crate::keys::{self, Kind, Mods, ToggleDetector, vk};
 use inject::{MAGIC, Original};
-use tray::{CMD_QUIT, CMD_TOGGLE, CMD_UNINSTALL, Tray, WM_SAVE_APPS, WM_TRAY};
+use tray::{CMD_QUIT, CMD_TOGGLE, CMD_UNINSTALL, CMD_UPDATE, Tray, WM_SAVE_APPS, WM_TRAY};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -375,6 +375,11 @@ unsafe extern "system" fn window_proc(
                         CMD_TOGGLE => toggle_from_tray(),
                         // SAFETY: kết thúc vòng lặp message của luồng hiện tại.
                         CMD_QUIT => unsafe { PostQuitMessage(0) },
+                        CMD_UPDATE => {
+                            if let Err(e) = setup::spawn_update() {
+                                setup::message(&format!("Không kiểm tra được cập nhật: {e}"), true);
+                            }
+                        }
                         CMD_UNINSTALL => {
                             if setup::ask(CONFIRM_UNINSTALL)
                                 && let Err(e) = setup::spawn_uninstall_all()

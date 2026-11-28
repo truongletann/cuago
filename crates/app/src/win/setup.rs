@@ -178,6 +178,16 @@ pub fn spawn_uninstall_all() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Từ menu khay: chạy `cua update --notify` ở tiến trình riêng (mạng chậm không chặn luồng hook).
+pub fn spawn_update() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Command::new(exe)
+        .args(["update", "--notify"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 const INSTALLED_MSG: &str = "Đã cài cua. Icon V ở khay hệ thống; Ctrl+Shift để chuyển Anh/Việt.\ncua sẽ tự chạy mỗi lần đăng nhập Windows.";
 
 pub fn install(o: Opts) -> Result<(), String> {
@@ -310,8 +320,9 @@ fn download(path: &str) -> Result<Vec<u8>, String> {
 
 /// `cua update`: tìm bản mới nhất trên GitHub Releases, tải `cua.exe` + `cua.exe.sig`, kiểm chữ
 /// ký bằng khóa công khai nhúng sẵn, rồi chạy bản mới với `install` (thay bản cũ, giữ cấu hình).
-/// `check`: chỉ kiểm tra và tải thử, không cài.
-pub fn update(check: bool) -> Result<(), String> {
+/// `check`: chỉ kiểm tra và tải thử, không cài. `notify`: chạy từ menu khay (không có terminal)
+/// → báo kết quả bằng hộp thoại và hỏi trước khi cài.
+pub fn update(check: bool, notify: bool) -> Result<(), String> {
     let current = current_version();
     println!("Đang dùng cua {current}. Kiểm tra bản mới trên GitHub…");
     let latest = http::get("github.com", &format!("/{REPO}/releases/latest"), false)?;
@@ -322,7 +333,11 @@ pub fn update(check: bool) -> Result<(), String> {
         .ok_or("không đọc được phiên bản mới nhất từ GitHub")?
         .to_string();
     if !is_newer(&tag, &current) {
-        println!("Bạn đang dùng bản mới nhất (v{current}).");
+        let msg = format!("Bạn đang dùng bản mới nhất (v{current}).");
+        println!("{msg}");
+        if notify {
+            message(&msg, false);
+        }
         return Ok(());
     }
 
@@ -340,6 +355,13 @@ pub fn update(check: bool) -> Result<(), String> {
         println!("Chạy `cua update` để cài bản mới.");
         return Ok(());
     }
+    if notify
+        && !ask(&format!(
+            "Có bản mới {tag} (đang dùng v{current}), chữ ký hợp lệ.\n\nCài ngay? Gõ tắt và lựa chọn Anh/Việt theo app được giữ nguyên."
+        ))
+    {
+        return Ok(());
+    }
 
     let dir = std::env::temp_dir().join(format!("cua-update-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -348,6 +370,7 @@ pub fn update(check: bool) -> Result<(), String> {
     // Bản mới tự cài (dừng bản cũ, chép đè, đăng ký lại); báo PID mình để không bị dừng nhầm.
     let status = Command::new(&path)
         .args(["install", "--parent", &std::process::id().to_string()])
+        .args(notify.then_some("--notify"))
         .status()
         .map_err(|e| format!("không chạy được bản mới: {e}"));
     let _ = std::fs::remove_dir_all(&dir);
