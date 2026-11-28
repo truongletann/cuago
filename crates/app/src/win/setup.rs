@@ -322,7 +322,7 @@ pub fn update(check: bool) -> Result<(), String> {
         .ok_or("không đọc được phiên bản mới nhất từ GitHub")?
         .to_string();
     if !is_newer(&tag, &current) {
-        println!("Bạn đang dùng bản mới nhất ({tag}).");
+        println!("Bạn đang dùng bản mới nhất (v{current}).");
         return Ok(());
     }
 
