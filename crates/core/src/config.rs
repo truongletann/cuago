@@ -57,7 +57,34 @@ fn line(s: &str) -> Option<(String, String)> {
     (rest.is_empty() || rest.starts_with('#')).then_some((k, v))
 }
 
+fn quote(s: &str) -> String {
+    let mut out = String::from('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 impl Config {
+    /// Ghi bảng chế độ theo app thành file TOML (mục `[apps]`), thứ tự ổn định.
+    pub fn write_apps(apps: &HashMap<String, bool>) -> String {
+        let mut keys: Vec<_> = apps.keys().collect();
+        keys.sort();
+        let mut out = String::from("[apps]\n");
+        for k in keys {
+            let mode = if apps[k] { "V" } else { "E" };
+            out.push_str(&format!("{} = \"{mode}\"\n", quote(k)));
+        }
+        out
+    }
+
     pub fn parse(text: &str) -> Result<Config, String> {
         let mut cfg = Config::default();
         let mut section = "";

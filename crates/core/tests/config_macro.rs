@@ -88,3 +88,17 @@ fn config_rong_va_loi() {
     assert!(Config::parse("[apps]\nx.exe = \"Q\"\n").is_err());
     assert!(Config::parse("[la]\na = \"b\"\n").is_err());
 }
+
+#[test]
+fn ghi_va_doc_lai_che_do_app() {
+    let apps = HashMap::from([
+        ("code.exe".to_string(), true),
+        ("windowsterminal.exe".to_string(), false),
+        ("lạ \"q\".exe".to_string(), true),
+    ]);
+    let text = Config::write_apps(&apps);
+    assert!(text.starts_with("[apps]\n"));
+    assert_eq!(Config::parse(&text).unwrap().apps, apps);
+    // Thứ tự ổn định (sắp xếp theo tên) để file không đổi lung tung.
+    assert_eq!(text, Config::write_apps(&apps));
+}

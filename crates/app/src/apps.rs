@@ -62,8 +62,19 @@ impl AppModes {
         !ENGLISH_BY_DEFAULT.contains(&app.as_str())
     }
 
-    pub fn remember(&mut self, app: &str, vietnamese: bool) {
-        self.remembered.insert(app.to_lowercase(), vietnamese);
+    /// Nạp lựa chọn đã lưu từ lần chạy trước (ưu tiên hơn cấu hình).
+    pub fn load_saved(&mut self, saved: HashMap<String, bool>) {
+        self.remembered
+            .extend(saved.into_iter().map(|(k, v)| (k.to_lowercase(), v)));
+    }
+
+    /// Ghi nhớ lựa chọn. Trả về true nếu có thay đổi (cần lưu xuống file).
+    pub fn remember(&mut self, app: &str, vietnamese: bool) -> bool {
+        self.remembered.insert(app.to_lowercase(), vietnamese) != Some(vietnamese)
+    }
+
+    pub fn remembered(&self) -> &HashMap<String, bool> {
+        &self.remembered
     }
 }
 
@@ -87,6 +98,22 @@ mod tests {
         assert!(m.mode_for("Code.exe"));
         m.remember("chrome.exe", false);
         assert!(!m.mode_for("chrome.exe"));
+    }
+
+    #[test]
+    fn lua_chon_da_luu_uu_tien_hon_cau_hinh() {
+        let saved = HashMap::from([("code.exe".to_string(), false)]);
+        let mut m = AppModes::new(HashMap::from([("code.exe".to_string(), true)]));
+        m.load_saved(saved);
+        assert!(!m.mode_for("code.exe"));
+    }
+
+    #[test]
+    fn remember_bao_khi_co_thay_doi() {
+        let mut m = AppModes::default();
+        assert!(m.remember("chrome.exe", false));
+        assert!(!m.remember("chrome.exe", false));
+        assert_eq!(m.remembered().get("chrome.exe"), Some(&false));
     }
 
     #[test]

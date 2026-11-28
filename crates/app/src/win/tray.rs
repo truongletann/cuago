@@ -18,6 +18,8 @@ use super::wide;
 
 /// Message khay gửi về cửa sổ ẩn khi người dùng click icon.
 pub const WM_TRAY: u32 = WM_APP + 1;
+/// Yêu cầu ghi bảng chế độ theo app xuống file.
+pub const WM_SAVE_APPS: u32 = WM_APP + 2;
 pub const CMD_TOGGLE: i32 = 1;
 pub const CMD_QUIT: i32 = 2;
 

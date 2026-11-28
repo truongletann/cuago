@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId,
-    HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PostQuitMessage,
+    HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PostMessageW, PostQuitMessage,
     RegisterWindowMessageW, SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
@@ -29,7 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::apps::AppModes;
 use crate::keys::{self, Kind, Mods, ToggleDetector, vk};
 use inject::{MAGIC, Original};
-use tray::{CMD_QUIT, CMD_TOGGLE, Tray, WM_TRAY};
+use tray::{CMD_QUIT, CMD_TOGGLE, Tray, WM_SAVE_APPS, WM_TRAY};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -55,7 +55,13 @@ impl State {
     fn set_mode(&mut self, vietnamese: bool) {
         self.vietnamese = vietnamese;
         self.engine.reset();
-        self.apps.remember(&self.app, vietnamese);
+        if self.apps.remember(&self.app, vietnamese) {
+            // Ghi file ngoài hook (hook phải trả về thật nhanh).
+            if let Some(t) = TRAY.with(|t| *t.borrow()) {
+                // SAFETY: gửi message không đồng bộ tới cửa sổ khay của chính tiến trình.
+                unsafe { PostMessageW(t.hwnd, WM_SAVE_APPS, 0, 0) };
+            }
+        }
         if self.debug {
             let m = if vietnamese {
                 "V (tiếng Việt)"
@@ -296,6 +302,10 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     let vietnamese = || STATE.with(|s| s.borrow().as_ref().is_none_or(|st| st.vietnamese));
+    if msg == WM_SAVE_APPS {
+        save_apps();
+        return 0;
+    }
     if msg == WM_TRAY {
         match lparam as u32 {
             WM_LBUTTONUP => toggle_from_tray(),
@@ -335,7 +345,34 @@ fn single_instance() -> bool {
     }
 }
 
-pub fn run(debug: bool, config: cua_core::Config) -> Result<(), String> {
+/// Đường dẫn file lưu lựa chọn Anh/Việt theo app (tự ghi, tách khỏi config người dùng viết tay).
+pub fn apps_file() -> Result<std::path::PathBuf, String> {
+    Ok(setup::config_dir()?.join("apps.toml"))
+}
+
+fn save_apps() {
+    let Some(text) = STATE.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|st| cua_core::Config::write_apps(st.apps.remembered()))
+    }) else {
+        return;
+    };
+    let result = apps_file().and_then(|path| {
+        let dir = path.parent().ok_or("đường dẫn lạ")?;
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| e.to_string())
+    });
+    if let Err(e) = result {
+        eprintln!("không lưu được chế độ theo app: {e}");
+    }
+}
+
+pub fn run(
+    debug: bool,
+    config: cua_core::Config,
+    saved_apps: std::collections::HashMap<String, bool>,
+) -> Result<(), String> {
     if !single_instance() {
         return Err("cua đang chạy rồi (thoát bản cũ từ icon khay trước)".into());
     }
@@ -354,7 +391,11 @@ pub fn run(debug: bool, config: cua_core::Config) -> Result<(), String> {
             engine,
             vietnamese: true,
             toggle: ToggleDetector::default(),
-            apps: AppModes::new(config.apps),
+            apps: {
+                let mut a = AppModes::new(config.apps);
+                a.load_saved(saved_apps);
+                a
+            },
             app: String::new(),
             last_window: null_mut(),
             debug,

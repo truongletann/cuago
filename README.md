@@ -7,7 +7,7 @@ Bộ gõ tiếng Việt **chỉ Telex**, viết bằng Rust, 1 file `.exe` (~400
 - Chữ hiện thẳng, không gạch chân; chống nuốt/lặp chữ trên thanh địa chỉ Chrome/Edge.
 - Bỏ dấu tự do (`tieesng`, `tieengs` → tiếng), `w` sau vần (`luuw` → lưu), đặt dấu kiểu cũ (hòa, thủy).
 - Tự trả từ tiếng Anh về nguyên văn (`text`, `class`, `return`), không đụng `camelCase`, cho kéo dài chữ (`trờiiii`).
-- Nhớ Anh/Việt theo từng app (mặc định tiếng Anh ở terminal/IDE).
+- Nhớ Anh/Việt theo từng app, kể cả sau khi khởi động lại (mặc định tiếng Anh ở terminal/IDE; bấm Ctrl+Shift trong app nào thì app đó nhớ lựa chọn mới).
 
 ## Dùng
 

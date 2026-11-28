@@ -103,9 +103,20 @@ fn load_config() -> Result<cua_core::Config, String> {
     }
 }
 
+/// Lựa chọn Anh/Việt theo app đã lưu từ lần chạy trước. File hỏng thì bỏ qua (tự ghi lại sau).
+#[cfg(windows)]
+fn load_saved_apps() -> std::collections::HashMap<String, bool> {
+    win::apps_file()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| cua_core::Config::parse(&t).ok())
+        .map(|c| c.apps)
+        .unwrap_or_default()
+}
+
 #[cfg(windows)]
 fn run(debug: bool) -> Result<(), String> {
-    win::run(debug, load_config()?)
+    win::run(debug, load_config()?, load_saved_apps())
 }
 
 #[cfg(windows)]
