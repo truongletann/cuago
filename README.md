@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/truongletann/cuago/releases/latest"><img src="https://img.shields.io/github/v/release/truongletann/cuago?style=for-the-badge&color=FF6A3D&label=phiên%20bản" alt="Release"></a>
+  <a href="https://github.com/truongletann/cuago/releases/latest"><img src="https://img.shields.io/github/v/release/truongletann/cuago?style=for-the-badge&color=FF6A3D&label=phi%C3%AAn%20b%E1%BA%A3n" alt="Release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Rust-100%25-B7410E?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1FA99A?style=for-the-badge" alt="MIT"></a>
