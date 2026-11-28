@@ -17,7 +17,13 @@ enum Mode {
     Normal,
     /// Ngừng biến đổi: giữ nguyên phần đã hiện, các phím sau nối thẳng vào.
     /// Dùng cho gõ đúp hủy dấu ("ass" → "as") và kéo dài chữ ("trờiii").
-    Literal { frozen: String, tail: String },
+    Literal {
+        frozen: String,
+        tail: String,
+        /// Chữ lặp đầu tiên đứng sau phím khác (vd. phím dấu: "her"+"e"). Nếu tới hết từ
+        /// vẫn chỉ thừa 1 chữ thì đó là từ tiếng Anh ("here"), không phải kéo dài chữ.
+        gap: bool,
+    },
     /// Không phải tiếng Việt: hiện đúng các phím đã gõ.
     Raw,
 }
@@ -105,7 +111,7 @@ impl Word {
     pub fn display(&self) -> String {
         match &self.mode {
             Mode::Normal => self.render_normal(),
-            Mode::Literal { frozen, tail } => format!("{frozen}{tail}"),
+            Mode::Literal { frozen, tail, .. } => format!("{frozen}{tail}"),
             Mode::Raw => self.raw.clone(),
         }
     }
@@ -113,6 +119,12 @@ impl Word {
     /// Từ đã biến đổi nhưng không phải âm tiết tiếng Việt hoàn chỉnh, hoặc là từ tiếng Anh
     /// thông dụng mà Telex biến thành chữ Việt hiếm gặp → nên trả về phím gốc.
     pub fn should_restore(&self) -> bool {
+        if let Mode::Literal {
+            gap: true, tail, ..
+        } = &self.mode
+        {
+            return tail.chars().count() == 1 && self.display() != self.raw;
+        }
         self.mode == Mode::Normal
             && self.display() != self.raw
             && (!syllable::valid_complete(&self.letters(), self.tone)
@@ -150,15 +162,21 @@ impl Word {
             w.mode = Mode::Literal {
                 frozen: s.to_string(),
                 tail: String::new(),
+                gap: false,
             };
         }
         w
     }
 
     fn freeze(&mut self, key: char) {
+        self.freeze_with(key, false);
+    }
+
+    fn freeze_with(&mut self, key: char, gap: bool) {
         self.mode = Mode::Literal {
             frozen: self.render_normal(),
             tail: key.to_string(),
+            gap,
         };
     }
 
@@ -185,7 +203,7 @@ impl Word {
         }
 
         let before = (self.chs.clone(), self.tone);
-        if !self.apply_modifier(k, key) {
+        if !self.apply_modifier(k, key, prev_raw) {
             self.chs.push(Ch {
                 l: Letter {
                     base: k,
@@ -200,10 +218,12 @@ impl Word {
         }
 
         if self.render_normal() != self.raw && !syllable::valid_prefix(&self.letters(), self.tone) {
+            // Kéo dài chữ ("trờiii"): lặp lại nguyên âm cuối.
             let elongation = chars::is_vowel(k) && before.0.last().is_some_and(|c| c.l.base == k);
             if elongation {
+                let gap = prev_raw.map(|p| p.to_ascii_lowercase()) != Some(k);
                 (self.chs, self.tone) = before;
-                self.freeze(key);
+                self.freeze_with(key, gap);
             } else {
                 self.mode = Mode::Raw;
             }
@@ -211,7 +231,7 @@ impl Word {
     }
 
     /// Thử dùng phím như phím bỏ dấu. Trả về true nếu phím đã được tiêu thụ.
-    fn apply_modifier(&mut self, k: char, key: char) -> bool {
+    fn apply_modifier(&mut self, k: char, key: char, prev_raw: Option<char>) -> bool {
         let has_vowel = self.chs.iter().any(|c| c.l.is_vowel());
 
         if let Some(t) = tone_of(k) {
@@ -232,14 +252,17 @@ impl Word {
                 self.tone = TONE_NONE;
                 true
             }
-            'a' | 'e' | 'o' => self.apply_hat(k, key),
+            // Mũ chỉ khi phím ngay trước là cùng chữ: "here" không thành "hể" vì có 'r' xen giữa.
+            'a' | 'e' | 'o' if prev_raw.map(|p| p.to_ascii_lowercase()) == Some(k) => {
+                self.apply_hat(k, key)
+            }
             'd' => self.apply_bar(key),
             'w' => self.apply_horn(key),
             _ => false,
         }
     }
 
-    /// aa → â, ee → ê, oo → ô (phải gõ liền nhau).
+    /// aa → â, ee → ê, oo → ô (hai phím phải gõ liền nhau, không xen phím dấu thanh).
     fn apply_hat(&mut self, k: char, key: char) -> bool {
         let Some(last) = self.chs.last_mut() else {
             return false;

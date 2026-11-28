@@ -288,3 +288,34 @@ fn viet_tat_bat_dau_bang_d() {
     // Không ảnh hưởng chỗ khác.
     check(&[("add ", "add "), ("ddca ", "ddca "), ("dc ", "dc ")]);
 }
+
+#[test]
+fn a_mu_a_trang_dung_rieng() {
+    // Tên chữ cái â, ă đứng một mình (không phụ âm, không dấu thanh) được giữ.
+    check(&[("aa ", "â "), ("aw ", "ă "), ("AA ", "Â "), ("Aw,", "Ă,")]);
+    // Có dấu thanh hoặc có phụ âm mà sai luật thì vẫn trả về phím gốc.
+    check(&[
+        ("aas ", "aas "),
+        ("aws ", "aws "),
+        ("taa ", "taa "),
+        ("aan ", "ân "),
+    ]);
+}
+
+#[test]
+fn khong_go_mu_tu_do() {
+    // aa/ee/oo phải gõ liền nhau: tránh đụng từ tiếng Anh như data, here, code.
+    check(&[
+        ("data ", "data "),
+        ("here ", "here "),
+        ("there ", "there "),
+        ("code ", "code "),
+        ("khongo ", "khongo "),
+    ]);
+}
+
+#[test]
+fn keo_dai_sau_phim_dau() {
+    // Lặp nguyên âm ngay sau phím dấu: từ 2 chữ thừa trở lên là kéo dài chữ.
+    check(&[("troiwfii ", "trờiii "), ("troiwfiii ", "trờiiii ")]);
+}

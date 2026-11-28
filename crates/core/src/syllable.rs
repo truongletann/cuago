@@ -220,6 +220,14 @@ pub fn valid_complete(ls: &[Letter], tone: u8) -> bool {
         // Chỉ có phụ âm (vd. "đ" viết tắt của "đồng").
         return fin.is_empty() && tone == TONE_NONE;
     }
+    // Tên chữ cái "â", "ă" đứng một mình (không phụ âm, không dấu thanh), vd. "chữ ă".
+    if initial.is_empty()
+        && fin.is_empty()
+        && tone == TONE_NONE
+        && matches!(nucleus.as_str(), "â" | "ă")
+    {
+        return true;
+    }
     let Some((_, req)) = NUCLEI.iter().find(|(n, _)| *n == nucleus) else {
         return false;
     };
