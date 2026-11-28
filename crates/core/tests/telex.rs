@@ -252,3 +252,24 @@ fn ca_bien_them() {
         ("hieeur", "hiểu"),
     ]);
 }
+
+#[test]
+fn action_ghi_ro_chu_bi_xoa() {
+    let mut e = Engine::new();
+    for c in "viee".chars() {
+        e.press(c);
+    }
+    e.press('t');
+    let a = e.press('j');
+    assert_eq!((a.removed.as_str(), a.insert.as_str()), ("êt", "ệt"));
+    assert_eq!(a.delete, a.removed.chars().count());
+    // Khôi phục tiếng Anh khi gõ Space.
+    let mut e = Engine::new();
+    e.press('i');
+    e.press('s');
+    let a = e.press(' ');
+    assert_eq!(
+        (a.removed.as_str(), a.insert.as_str(), a.pass),
+        ("í", "is", true)
+    );
+}

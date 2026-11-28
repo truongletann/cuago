@@ -37,3 +37,5 @@ Thêm dependency mới: phải nêu lý do + mức tăng dung lượng (đo bằ
 - **Trước khi báo xong:** `cargo test --workspace` và `cargo clippy --workspace --all-targets -- -D warnings` phải pass (hook Stop tự chạy, lỗi thì phải sửa).
 - **`unsafe`:** chỉ trong `crates/app` (tầng Win32). Mỗi block có comment `// SAFETY: ...`.
 - **Debug app thật** (Chrome, VS Code, Terminal, Excel): dựa vào log `cua --debug` (phím bắt được, buffer, số Backspace) để tìm nguyên nhân gốc trước khi sửa.
+- **Test đầu-cuối tầng Windows:** sau khi sửa `crates/app/src/win/`, build debug (`cargo build`) rồi chạy `tools/e2e-winforms.ps1` và `tools/e2e-notepad.ps1` (bản debug + biến `CUA_TEST_INJECTED` cho hook xử lý phím giả lập). Script mở cửa sổ/tab thử và gõ tự động — báo người dùng không chạm chuột/phím trong lúc chạy.
+- **Notepad Windows 11:** SendInput nhiều ký tự Unicode sau Backspace bị hỏng ("is" → "ss"); `notepad.exe` dùng kênh `EM_REPLACESEL` (`win/edit_channel.rs`).

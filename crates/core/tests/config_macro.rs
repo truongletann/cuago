@@ -102,3 +102,13 @@ fn ghi_va_doc_lai_che_do_app() {
     // Thứ tự ổn định (sắp xếp theo tên) để file không đổi lung tung.
     assert_eq!(text, Config::write_apps(&apps));
 }
+
+#[test]
+fn macro_ghi_ro_chu_bi_xoa() {
+    let mut e = Engine::new();
+    e.set_macros(HashMap::from([("@@".to_string(), "me@x.com".to_string())]));
+    e.press('@');
+    e.press('@');
+    let a = e.press(' ');
+    assert_eq!((a.removed.as_str(), a.insert.as_str()), ("@@", "me@x.com"));
+}

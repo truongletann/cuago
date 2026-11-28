@@ -64,6 +64,12 @@ fn submit(buf: &[INPUT]) {
     }
 }
 
+/// Chỉ gửi lại phím gốc (sau khi chữ đã được sửa bằng kênh khác).
+pub fn send_original(o: &Original) {
+    let flags = if o.extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
+    submit(&[key(o.vk, o.scan, flags)]);
+}
+
 /// Thực hiện Action: lô 1 xóa (ký tự giả + Backspace), lô 2 gõ chữ mới + phím gốc.
 pub fn send(action: &Action, original: Option<&Original>) {
     let mut erase = Vec::with_capacity(4 + 2 * action.delete);

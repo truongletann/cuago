@@ -1,5 +1,6 @@
 //! Tầng Windows: keyboard/mouse hook, SendInput, icon khay, nhớ chế độ theo app.
 
+mod edit_channel;
 mod foreground;
 mod inject;
 pub mod setup;
@@ -164,6 +165,14 @@ fn boundary_char(kb: &KBDLLHOOKSTRUCT, m: Mods) -> char {
 struct Outcome {
     replace: Option<Action>,
     tray: Option<bool>,
+    /// App đang focus cần sửa chữ qua message trực tiếp (Notepad Windows 11).
+    edit_channel: bool,
+    debug: bool,
+}
+
+/// App mà SendInput sửa chữ không ổn định, phải dùng kênh message (xem `edit_channel`).
+fn needs_edit_channel(app: &str) -> bool {
+    app == "notepad.exe"
 }
 
 fn handle(st: &mut State, kb: &KBDLLHOOKSTRUCT, down: bool) -> Outcome {
@@ -176,6 +185,8 @@ fn handle(st: &mut State, kb: &KBDLLHOOKSTRUCT, down: bool) -> Outcome {
     let pass = Outcome {
         replace: None,
         tray,
+        edit_channel: needs_edit_channel(&st.app),
+        debug: st.debug,
     };
     if !down || !st.vietnamese {
         return pass;
@@ -244,7 +255,24 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                         scan: kb.scanCode as u16,
                         extended: kb.flags & LLKHF_EXTENDED != 0,
                     });
-                    inject::send(&action, original.as_ref());
+                    let via_message = o.edit_channel
+                        && edit_channel::focused_edit()
+                            .is_some_and(|t| t.replace(&action.removed, &action.insert));
+                    if via_message {
+                        if let Some(orig) = &original {
+                            inject::send_original(orig);
+                        }
+                    } else {
+                        inject::send(&action, original.as_ref());
+                    }
+                    if o.debug && o.edit_channel {
+                        let how = if via_message {
+                            "EM_REPLACESEL"
+                        } else {
+                            "SendInput (dự phòng)"
+                        };
+                        println!("   ↳ gửi bằng {how}");
+                    }
                     return 1;
                 }
             }

@@ -13,6 +13,8 @@ use crate::word::Word;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Action {
     pub delete: usize,
+    /// Đúng `delete` ký tự sẽ bị xóa (ngay trước con trỏ), để tầng app kiểm tra màn hình.
+    pub removed: String,
     pub insert: String,
     pub pass: bool,
 }
@@ -21,6 +23,7 @@ impl Action {
     fn pass() -> Self {
         Action {
             delete: 0,
+            removed: String::new(),
             insert: String::new(),
             pass: true,
         }
@@ -50,8 +53,10 @@ fn diff(old: &str, new: &str) -> Action {
         .zip(new.chars())
         .take_while(|(a, b)| a == b)
         .count();
+    let removed: String = old.chars().skip(common).collect();
     Action {
-        delete: old.chars().count() - common,
+        delete: removed.chars().count(),
+        removed,
         insert: new.chars().skip(common).collect(),
         pass: false,
     }
@@ -118,11 +123,15 @@ impl Engine {
         let full = format!("{}{word}", self.token);
 
         let action = match self.macros.get(&full) {
-            Some(expansion) if c.is_whitespace() => Action {
-                delete: self.token.chars().count() + self.shown.chars().count(),
-                insert: expansion.clone(),
-                pass: true,
-            },
+            Some(expansion) if c.is_whitespace() => {
+                let removed = format!("{}{}", self.token, self.shown);
+                Action {
+                    delete: removed.chars().count(),
+                    removed,
+                    insert: expansion.clone(),
+                    pass: true,
+                }
+            }
             _ if restore => {
                 let mut a = diff(&self.shown, &word);
                 a.pass = true;
