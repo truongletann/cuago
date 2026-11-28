@@ -164,9 +164,16 @@ impl Word {
             let extra = tail.chars().count();
             let english = ENGLISH.contains(&self.raw.to_ascii_lowercase().as_str());
             return match why {
-                // Gõ đúp rồi gõ tiếp ra chữ không phải tiếng Việt ("err"+"or"): tiếng Anh.
-                // Ra chữ Việt hợp lệ ("xoo"+"ng" → "xoong") thì giữ.
-                Lit::Undo => english || (extra > 1 && !valid_display(&self.display())),
+                // Gõ đúp rồi gõ tiếp:
+                // - ngay sau là phụ âm cuối tiếng Việt (c, m, n, p, t): người dùng chủ động hủy
+                //   dấu, giữ 1 chữ như Telex chuẩn ("tess"+"t" → "test", "xoo"+"ng" → "xoong");
+                // - còn lại (nguyên âm, l, s…) là chữ đôi tiếng Anh ("err"+"or", "off"+"line")
+                //   → trả phím gốc, trừ khi ra chữ Việt hợp lệ.
+                Lit::Undo => {
+                    let after = tail.chars().nth(1).map(|c| c.to_ascii_lowercase());
+                    let deliberate = matches!(after, Some('c' | 'm' | 'n' | 'p' | 't'));
+                    english || (extra > 1 && !deliberate && !valid_display(&self.display()))
+                }
                 Lit::Elongation { gap: true } => extra == 1,
                 _ => false,
             };

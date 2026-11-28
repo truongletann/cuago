@@ -222,3 +222,28 @@ fn tu_tieng_anh_ket_thuc_bang_phim_dup() {
     // Hủy dấu chủ động vẫn giữ.
     check(&[("ass ", "as "), ("thiss ", "this "), ("ddz ", "ddz ")]);
 }
+
+#[test]
+fn go_dup_huy_dau_giua_tu() {
+    // Hủy dấu chủ động rồi gõ tiếp phụ âm cuối: giữ 1 chữ (Telex chuẩn).
+    check(&[
+        ("tesst ", "test "),
+        ("lisst ", "list "),
+        ("hosst ", "host "),
+        ("fast ", "fast "),
+        ("resst ", "rest "),
+        ("Tesst ", "Test "),
+    ]);
+    // Bấm Esc cũng ra đúng phím gốc.
+    check(&[("test~ ", "test ")]);
+    // Chữ đôi tiếng Anh (sau chữ đôi là nguyên âm, l, s…) vẫn trả về đúng.
+    check(&[
+        ("error ", "error "),
+        ("buffer ", "buffer "),
+        ("session ", "session "),
+        ("offline ", "offline "),
+        ("offset ", "offset "),
+        ("xooong ", "xoong "),
+        ("nhaaaa ", "nhaaaa "),
+    ]);
+}
