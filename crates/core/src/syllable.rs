@@ -170,7 +170,9 @@ fn stop_final(f: &str) -> bool {
 fn d_abbreviation(ls: &[Letter]) -> bool {
     ls.first()
         .is_some_and(|l| l.base == 'd' && l.mark == Mark::Bar)
-        && ls.iter().all(|l| !l.is_vowel())
+        && ls
+            .iter()
+            .all(|l| !l.is_vowel() && !matches!(l.base, 'f' | 'j' | 'w' | 'z'))
 }
 
 /// Phụ âm đầu đi được với vần "oe" (hoe, khỏe, loe, toe, xòe, chóe, nhòe, ngoẻo, tróe, đoe…).

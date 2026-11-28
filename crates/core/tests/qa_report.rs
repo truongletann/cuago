@@ -188,3 +188,37 @@ fn chu_viet_quanh_luat_chinh_ta_moi() {
         ("gifn ", "gìn "),
     ]);
 }
+
+#[test]
+fn hoi_quy_v014() {
+    // Kéo dài chữ chỉ áp cho nguyên âm không dấu phụ, lặp đúng 1 chữ.
+    check(&[
+        ("await ", "await "),
+        ("award ", "award "),
+        ("aware ", "aware "),
+        ("away ", "away "),
+        ("awake ", "awake "),
+        ("cowork ", "cowork "),
+        ("coworker ", "coworker "),
+    ]);
+    // Hủy dấu rồi gõ tiếp mà ra chữ Việt hợp lệ thì giữ chữ Việt.
+    check(&[("xooong ", "xoong "), ("booong ", "boong ")]);
+    // Kéo dài chữ vẫn chạy.
+    check(&[("troiwfiii ", "trờiiii "), ("ddaayyy ", "đâyyy ")]);
+}
+
+#[test]
+fn tu_tieng_anh_ket_thuc_bang_phim_dup() {
+    check(&[
+        ("diff ", "diff "),
+        ("off ", "off "),
+        ("pass ", "pass "),
+        ("less ", "less "),
+        ("miss ", "miss "),
+        ("guess ", "guess "),
+        ("was ", "was "),
+        ("row ", "row "),
+    ]);
+    // Hủy dấu chủ động vẫn giữ.
+    check(&[("ass ", "as "), ("thiss ", "this "), ("ddz ", "ddz ")]);
+}

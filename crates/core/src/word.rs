@@ -53,8 +53,28 @@ pub struct Word {
 /// Không đưa vào những từ trùng chữ Việt thật: "this" (thí), "rust" (rút), "list" (lít),
 /// "host" (hót), "now" (nơ), "docs" (dóc), "as" (á).
 const ENGLISH: &[&str] = &[
-    "is", "if", "of", "or", "us", "her", "hex", "per", "war", "how", "soon",
+    "is", "if", "of", "or", "us", "her", "hex", "per", "war", "how", "soon", "was", "row",
+    // Kết thúc bằng phím dấu gõ đúp: nếu không có trong danh sách thì thành "dif", "pas"…
+    // (gõ đúp ở cuối từ là cách hủy dấu của Telex: "ass" → "as").
+    "diff", "off", "pass", "less", "miss", "boss", "loss", "mass", "mess", "guess", "kiss", "toss",
+    "buff", "puff", "staff", "stuff", "cliff", "sniff", "err",
 ];
+
+/// Chữ đang hiện (đã có dấu) có phải âm tiết tiếng Việt hợp lệ không.
+fn valid_display(s: &str) -> bool {
+    let mut tone = TONE_NONE;
+    let mut letters = Vec::new();
+    for c in s.chars() {
+        let Some((base, mark, t, _)) = chars::decompose(c) else {
+            return false;
+        };
+        if t != TONE_NONE {
+            tone = t;
+        }
+        letters.push(Letter { base, mark });
+    }
+    syllable::valid_complete(&letters, tone)
+}
 
 fn tone_of(key: char) -> Option<u8> {
     match key {
@@ -142,8 +162,11 @@ impl Word {
         }
         if let Mode::Literal { tail, why, .. } = &self.mode {
             let extra = tail.chars().count();
+            let english = ENGLISH.contains(&self.raw.to_ascii_lowercase().as_str());
             return match why {
-                Lit::Undo => extra > 1,
+                // Gõ đúp rồi gõ tiếp ra chữ không phải tiếng Việt ("err"+"or"): tiếng Anh.
+                // Ra chữ Việt hợp lệ ("xoo"+"ng" → "xoong") thì giữ.
+                Lit::Undo => english || (extra > 1 && !valid_display(&self.display())),
                 Lit::Elongation { gap: true } => extra == 1,
                 _ => false,
             };
@@ -219,7 +242,13 @@ impl Word {
         }
         match &mut self.mode {
             Mode::Raw => return,
-            Mode::Literal { tail, .. } => {
+            Mode::Literal { tail, why, .. } => {
+                // Kéo dài chữ chỉ lặp đúng một nguyên âm; gõ chữ khác ("ăa"+"it") là từ khác.
+                let repeated = tail.chars().next().map(|c| c.to_ascii_lowercase());
+                if matches!(why, Lit::Elongation { .. }) && repeated != Some(k) {
+                    self.mode = Mode::Raw;
+                    return;
+                }
                 tail.push(key);
                 return;
             }
@@ -244,7 +273,13 @@ impl Word {
 
         if self.render_normal() != self.raw && !syllable::valid_prefix(&self.letters(), self.tone) {
             // Kéo dài chữ ("trờiii"): lặp lại nguyên âm cuối.
-            let elongation = chars::is_vowel(k) && before.0.last().is_some_and(|c| c.l.base == k);
+            // Chỉ nguyên âm không dấu phụ mới kéo dài được ("trờiii"); "ă"+"a" (await),
+            // "ơ"+"o" (cowork) là từ khác.
+            let elongation = chars::is_vowel(k)
+                && before
+                    .0
+                    .last()
+                    .is_some_and(|c| c.l.base == k && c.l.mark == Mark::None);
             if elongation {
                 let gap = prev_raw.map(|p| p.to_ascii_lowercase()) != Some(k);
                 (self.chs, self.tone) = before;
