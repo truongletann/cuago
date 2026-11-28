@@ -9,6 +9,21 @@ struct Ch {
     upper: bool,
     /// Sinh ra từ phím 'w' đứng riêng (w → ư); gõ 'w' lần nữa thì bỏ hẳn.
     from_w: bool,
+    /// Dựng lại từ chữ đang hiện (sau Backspace): giữ nguyên dấu móc, không chuẩn hóa ươ → uơ.
+    keep: bool,
+}
+
+/// Lý do từ đang ở chế độ Literal (ngừng biến đổi).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lit {
+    /// Gõ đúp phím dấu để hủy ("ass" → "as"). Gõ tiếp chữ khác sau đó → từ tiếng Anh
+    /// ("err"+"or" → "error"): hết từ thì trả về phím gốc.
+    Undo,
+    /// Kéo dài chữ ("trờiii"). `gap`: chữ lặp đầu tiên đứng sau phím khác (vd. phím dấu
+    /// "her"+"e"); nếu tới hết từ vẫn chỉ thừa 1 chữ thì đó là từ tiếng Anh ("here").
+    Elongation { gap: bool },
+    /// Dựng lại sau Backspace mà không khớp luật hiện tại: giữ nguyên.
+    Restored,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,9 +35,7 @@ enum Mode {
     Literal {
         frozen: String,
         tail: String,
-        /// Chữ lặp đầu tiên đứng sau phím khác (vd. phím dấu: "her"+"e"). Nếu tới hết từ
-        /// vẫn chỉ thừa 1 chữ thì đó là từ tiếng Anh ("here"), không phải kéo dài chữ.
-        gap: bool,
+        why: Lit,
     },
     /// Không phải tiếng Việt: hiện đúng các phím đã gõ.
     Raw,
@@ -36,9 +49,12 @@ pub struct Word {
     mode: Mode,
 }
 
-/// Từ tiếng Anh gõ Telex ra âm tiết Việt hợp lệ nhưng hiếm dùng (í, ì, ò, ỏ, ú).
-/// Không đưa vào những từ trùng chữ Việt thật như "this" (thí), "mix" (Mĩ), "as" (á).
-const ENGLISH: &[&str] = &["is", "if", "of", "or", "us"];
+/// Từ tiếng Anh gõ Telex ra âm tiết Việt hợp lệ nhưng vô nghĩa hoặc rất hiếm (í, ì, hẻ, ửa…).
+/// Không đưa vào những từ trùng chữ Việt thật: "this" (thí), "rust" (rút), "list" (lít),
+/// "host" (hót), "now" (nơ), "docs" (dóc), "as" (á).
+const ENGLISH: &[&str] = &[
+    "is", "if", "of", "or", "us", "her", "hex", "per", "war", "how", "soon",
+];
 
 fn tone_of(key: char) -> Option<u8> {
     match key {
@@ -77,8 +93,9 @@ impl Word {
         if let Some(p) = syllable::parse(&ls) {
             let n = &ls[p.nucleus..p.coda];
             let horn = |l: &Letter, b| l.base == b && l.mark == Mark::Horn;
-            // ư gõ bằng 'w' đứng riêng là người dùng chủ động muốn ư → giữ nguyên.
-            let typed_u = chs.get(p.nucleus).is_some_and(|c| !c.from_w);
+            // ư gõ bằng 'w' đứng riêng (người dùng chủ động muốn ư) hoặc dựng lại sau
+            // Backspace ("đường" xóa còn "đườ") → giữ nguyên.
+            let typed_u = chs.get(p.nucleus).is_some_and(|c| !c.from_w && !c.keep);
             if n.len() == 2 && p.coda == p.len && horn(&n[0], 'u') && horn(&n[1], 'o') && typed_u {
                 chs[p.nucleus].l.mark = Mark::None;
             }
@@ -119,11 +136,17 @@ impl Word {
     /// Từ đã biến đổi nhưng không phải âm tiết tiếng Việt hoàn chỉnh, hoặc là từ tiếng Anh
     /// thông dụng mà Telex biến thành chữ Việt hiếm gặp → nên trả về phím gốc.
     pub fn should_restore(&self) -> bool {
-        if let Mode::Literal {
-            gap: true, tail, ..
-        } = &self.mode
-        {
-            return tail.chars().count() == 1 && self.display() != self.raw;
+        // Raw dựng lại từ chữ đang hiện (sau Backspace) không phải phím gốc thật: không khôi phục.
+        if !self.raw.is_ascii() || self.display() == self.raw {
+            return false;
+        }
+        if let Mode::Literal { tail, why, .. } = &self.mode {
+            let extra = tail.chars().count();
+            return match why {
+                Lit::Undo => extra > 1,
+                Lit::Elongation { gap: true } => extra == 1,
+                _ => false,
+            };
         }
         self.mode == Mode::Normal
             && self.display() != self.raw
@@ -150,6 +173,7 @@ impl Word {
                         l: Letter { base, mark },
                         upper,
                         from_w: false,
+                        keep: true,
                     });
                 }
                 None => {
@@ -162,21 +186,22 @@ impl Word {
             w.mode = Mode::Literal {
                 frozen: s.to_string(),
                 tail: String::new(),
-                gap: false,
+                why: Lit::Restored,
             };
         }
         w
     }
 
+    /// Hủy dấu bằng phím đúp: ngừng biến đổi, phím vừa gõ nối thẳng vào.
     fn freeze(&mut self, key: char) {
-        self.freeze_with(key, false);
+        self.freeze_as(key, Lit::Undo);
     }
 
-    fn freeze_with(&mut self, key: char, gap: bool) {
+    fn freeze_as(&mut self, key: char, why: Lit) {
         self.mode = Mode::Literal {
             frozen: self.render_normal(),
             tail: key.to_string(),
-            gap,
+            why,
         };
     }
 
@@ -184,6 +209,14 @@ impl Word {
     pub fn push(&mut self, key: char) {
         let prev_raw = self.raw.chars().last();
         self.raw.push(key);
+        let upper = key.is_uppercase();
+        let k = key.to_ascii_lowercase();
+
+        // camelCase: chữ hoa ngay sau chữ thường → là code, không bỏ dấu ("errorCode").
+        if upper && prev_raw.is_some_and(|p| p.is_lowercase()) && self.raw.is_ascii() {
+            self.mode = Mode::Raw;
+            return;
+        }
         match &mut self.mode {
             Mode::Raw => return,
             Mode::Literal { tail, .. } => {
@@ -191,15 +224,6 @@ impl Word {
                 return;
             }
             Mode::Normal => {}
-        }
-
-        let upper = key.is_uppercase();
-        let k = key.to_ascii_lowercase();
-
-        // camelCase: chữ hoa ngay sau chữ thường → là code, không bỏ dấu.
-        if upper && prev_raw.is_some_and(|p| p.is_lowercase()) {
-            self.mode = Mode::Raw;
-            return;
         }
 
         let before = (self.chs.clone(), self.tone);
@@ -211,6 +235,7 @@ impl Word {
                 },
                 upper,
                 from_w: false,
+                keep: false,
             });
         }
         if self.mode != Mode::Normal {
@@ -223,7 +248,7 @@ impl Word {
             if elongation {
                 let gap = prev_raw.map(|p| p.to_ascii_lowercase()) != Some(k);
                 (self.chs, self.tone) = before;
-                self.freeze_with(key, gap);
+                self.freeze_as(key, Lit::Elongation { gap });
             } else {
                 self.mode = Mode::Raw;
             }
@@ -232,15 +257,23 @@ impl Word {
 
     /// Thử dùng phím như phím bỏ dấu. Trả về true nếu phím đã được tiêu thụ.
     fn apply_modifier(&mut self, k: char, key: char, prev_raw: Option<char>) -> bool {
-        let has_vowel = self.chs.iter().any(|c| c.l.is_vowel());
+        let consecutive = prev_raw.map(|p| p.to_ascii_lowercase()) == Some(k);
 
         if let Some(t) = tone_of(k) {
-            if !has_vowel {
+            // Chưa có vần (vd. "qu", "gh"): phím dấu là chữ cái thường ("qus").
+            let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
+            if !syllable::parse(&letters).is_some_and(|p| p.coda > p.nucleus) {
                 return false;
             }
             if self.tone == t {
                 self.tone = TONE_NONE;
-                self.freeze(key);
+                if consecutive {
+                    // "ass" → "as": hủy dấu chủ động.
+                    self.freeze(key);
+                } else {
+                    // Phím dấu lặp không liền nhau ("posts", "tests"): từ tiếng Anh.
+                    self.mode = Mode::Raw;
+                }
             } else {
                 self.tone = t;
             }
@@ -253,9 +286,7 @@ impl Word {
                 true
             }
             // Mũ chỉ khi phím ngay trước là cùng chữ: "here" không thành "hể" vì có 'r' xen giữa.
-            'a' | 'e' | 'o' if prev_raw.map(|p| p.to_ascii_lowercase()) == Some(k) => {
-                self.apply_hat(k, key)
-            }
+            'a' | 'e' | 'o' if consecutive => self.apply_hat(k, key),
             'd' => self.apply_bar(key),
             'w' => self.apply_horn(key),
             _ => false,
@@ -314,6 +345,7 @@ impl Word {
                 },
                 upper,
                 from_w: true,
+                keep: false,
             });
             return true;
         }

@@ -1,0 +1,190 @@
+//! Các lỗi từ báo cáo QA v0.1.1 (cua_qa_report.md). Ký hiệu: `<` = Backspace, `~` = Esc.
+
+use cua_core::{Action, Config, Engine};
+
+fn typed(keys: &str) -> String {
+    let mut e = Engine::new();
+    let mut screen: Vec<char> = Vec::new();
+    for k in keys.chars() {
+        let a: Action = match k {
+            '<' => e.backspace(),
+            '~' => e.escape(),
+            c => e.press(c),
+        };
+        for _ in 0..a.delete {
+            screen.pop();
+        }
+        screen.extend(a.insert.chars());
+        if a.pass {
+            match k {
+                '<' => {
+                    screen.pop();
+                }
+                '~' => {}
+                c => screen.push(c),
+            }
+        }
+    }
+    screen.into_iter().collect()
+}
+
+#[track_caller]
+fn check(cases: &[(&str, &str)]) {
+    let mut bad = Vec::new();
+    for (keys, want) in cases {
+        let got = typed(keys);
+        if got != *want {
+            bad.push(format!("{keys:?} -> {got:?} (muốn {want:?})"));
+        }
+    }
+    assert!(bad.is_empty(), "sai {} ca:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn chu_lap_trong_tu_tieng_anh() {
+    // Phím dấu gõ đúp rồi gõ tiếp chữ khác → từ tiếng Anh, trả về đúng phím gốc.
+    check(&[
+        ("error ", "error "),
+        ("buffer ", "buffer "),
+        ("session ", "session "),
+        ("issue ", "issue "),
+        ("message ", "message "),
+        ("coffee ", "coffee "),
+        ("current ", "current "),
+        ("assert ", "assert "),
+        ("worry ", "worry "),
+        ("errorCode ", "errorCode "),
+        ("BufferPool ", "BufferPool "),
+        ("nhaaaa ", "nhaaaa "),
+    ]);
+    // Phím dấu lặp không liền nhau (posts, tests) → tiếng Anh.
+    check(&[
+        ("posts ", "posts "),
+        ("tests ", "tests "),
+        ("/api/posts ", "/api/posts "),
+    ]);
+    // Hủy dấu chủ động ở cuối từ vẫn giữ nguyên hành vi Telex.
+    check(&[
+        ("ass ", "as "),
+        ("thiss ", "this "),
+        ("aaa ", "aa "),
+        ("ddd ", "dd "),
+    ]);
+}
+
+#[test]
+fn snake_case_va_code() {
+    check(&[
+        ("max_width ", "max_width "),
+        ("MAX_LEN ", "MAX_LEN "),
+        ("test_case ", "test_case "),
+        ("has_error ", "has_error "),
+        ("my_var ", "my_var "),
+        ("post_id ", "post_id "),
+    ]);
+    // Câu tiếng Việt có dấu câu bình thường không bị ảnh hưởng.
+    check(&[
+        ("vieetj nam. ", "việt nam. "),
+        ("tieengs vieejt, ", "tiếng việt, "),
+    ]);
+}
+
+#[test]
+fn luat_chinh_ta_loai_tu_tieng_anh() {
+    check(&[
+        ("core ", "core "),
+        ("more ", "more "),
+        ("gets ", "gets "),
+        ("things ", "things "),
+        ("pings ", "pings "),
+        ("pics ", "pics "),
+    ]);
+    // Chữ Việt đúng chính tả không bị ảnh hưởng.
+    check(&[
+        ("khoer ", "khỏe "),
+        ("hoef ", "hòe "),
+        ("ghees ", "ghế "),
+        ("nghix ", "nghĩ "),
+        ("kees ", "kế "),
+        ("gif ", "gì "),
+        ("tinhs ", "tính "),
+        ("thichs ", "thích "),
+        ("caf ", "cà "),
+    ]);
+}
+
+#[test]
+fn tu_tieng_anh_ra_chu_viet_vo_nghia() {
+    check(&[
+        ("her ", "her "),
+        ("hex ", "hex "),
+        ("per ", "per "),
+        ("war ", "war "),
+        ("how ", "how "),
+        ("soon ", "soon "),
+    ]);
+    // Trùng chữ Việt thật → giữ chữ Việt.
+    check(&[
+        ("rust ", "rút "),
+        ("list ", "lít "),
+        ("host ", "hót "),
+        ("this ", "thí "),
+    ]);
+}
+
+#[test]
+fn backspace_giu_dung_trang_thai() {
+    check(&[
+        ("dduwowngf<<cj", "được"),
+        ("thuwowngf<<cs", "thước"),
+        ("nguoiwf<s", "ngướ"),
+        ("vieet<s ", "viees "),
+    ]);
+}
+
+#[test]
+fn qu_khong_nuot_chu() {
+    check(&[("qus", "qus"), ("qur", "qur"), ("quas", "quá")]);
+}
+
+#[test]
+fn config_co_bom() {
+    let c = Config::parse("\u{feff}[macros]\nbtw = \"by the way\"\n").unwrap();
+    assert_eq!(c.macros["btw"], "by the way");
+}
+
+#[test]
+fn chu_viet_quanh_luat_chinh_ta_moi() {
+    check(&[
+        ("kinh ", "kinh "),
+        ("kichs ", "kích "),
+        ("ghi ", "ghi "),
+        ("nghe ", "nghe "),
+        ("nghieeng ", "nghiêng "),
+        ("ngayf ", "ngày "),
+        ("gaanf ", "gần "),
+        ("guwowng ", "gương "),
+        ("cuwus ", "cứu "),
+        ("kex ", "kẽ "),
+        ("kyx ", "kỹ "),
+        ("quys ", "quý "),
+        ("gieets ", "giết "),
+        ("ichs ", "ích "),
+        ("xichs ", "xích "),
+        ("tinhf ", "tình "),
+        ("kichj ", "kịch "),
+        ("loef ", "lòe "),
+        ("xoef ", "xòe "),
+        ("toes ", "tóe "),
+        ("nhoef ", "nhòe "),
+        ("ngoeor ", "ngoẻo "),
+        ("cos ", "có "),
+        ("kias ", "kía "),
+        ("gox ", "gõ "),
+        ("ngow ", "ngơ "),
+        ("ngoaif ", "ngoài "),
+        ("coong ", "công "),
+        ("kheos ", "khéo "),
+        ("gifn ", "gìn "),
+    ]);
+}

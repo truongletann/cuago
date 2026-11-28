@@ -86,6 +86,8 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Config, String> {
+        // Một số editor (Notepad cũ) lưu UTF-8 kèm BOM ở đầu file.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let mut cfg = Config::default();
         let mut section = "";
         for (n, raw) in text.lines().enumerate() {

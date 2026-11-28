@@ -173,6 +173,31 @@ fn d_abbreviation(ls: &[Letter]) -> bool {
         && ls.iter().all(|l| !l.is_vowel())
 }
 
+/// Phụ âm đầu đi được với vần "oe" (hoe, khỏe, loe, toe, xòe, chóe, nhòe, ngoẻo, tróe, đoe…).
+const OE_INITIALS: &[&str] = &[
+    "", "h", "kh", "l", "t", "th", "x", "ch", "nh", "ng", "s", "tr", "đ",
+];
+
+/// Luật chính tả ghép phụ âm đầu với vần, và vần "i" với phụ âm cuối.
+/// `complete`: đã hết từ (phụ âm cuối "c" không còn thể thành "ch").
+fn spelling_ok(initial: &str, nucleus: &[Letter], fin: &str, complete: bool) -> bool {
+    let Some(first) = nucleus.first() else {
+        return true;
+    };
+    // e, ê, i, y: nguyên âm hàng trước.
+    let front = matches!(first.base, 'e' | 'i' | 'y');
+    let initial_ok = match initial {
+        "c" | "ng" => !front,
+        "k" | "gh" | "ngh" => front,
+        "g" => first.base != 'e',
+        _ => true,
+    };
+    let only_i = nucleus.len() == 1 && first.base == 'i';
+    let final_ok = !(only_i && (fin == "ng" || (complete && fin == "c")));
+    let oe = nucleus.len() >= 2 && first.base == 'o' && nucleus[1].base == 'e';
+    initial_ok && final_ok && (!oe || OE_INITIALS.contains(&initial))
+}
+
 /// Có thể là phần đầu của một âm tiết tiếng Việt (gõ tiếp còn thành từ hợp lệ) không.
 pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
     if d_abbreviation(ls) {
@@ -186,7 +211,7 @@ pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
     if nucleus.is_empty() {
         return fin.is_empty() && INITIALS.iter().any(|i| i.starts_with(&initial));
     }
-    if !INITIALS.contains(&initial.as_str()) {
+    if !INITIALS.contains(&initial.as_str()) || !spelling_ok(&initial, nucleus, &fin, false) {
         return false;
     }
     if fin.is_empty() {
@@ -227,6 +252,9 @@ pub fn valid_complete(ls: &[Letter], tone: u8) -> bool {
         && matches!(nucleus.as_str(), "â" | "ă")
     {
         return true;
+    }
+    if !spelling_ok(&initial, &ls[p.nucleus..p.coda], &fin, true) {
+        return false;
     }
     let Some((_, req)) = NUCLEI.iter().find(|(n, _)| *n == nucleus) else {
         return false;

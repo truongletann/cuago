@@ -38,6 +38,11 @@ pub struct Engine {
     /// Phần chữ đã chốt trên màn hình kể từ khoảng trắng gần nhất (để khớp macro như "@@").
     token: String,
     macros: HashMap<String, String>,
+    /// Trạng thái trước mỗi phím của từ hiện tại (từ, chữ đang hiện), để Backspace quay lại
+    /// đúng trạng thái cũ (giữ phím gốc, dấu móc) thay vì dựng lại từ chữ đang hiện.
+    history: Vec<(Word, String)>,
+    /// Đang trong cụm code (sau `_`, `::`, `://`): không bỏ dấu tới khoảng trắng.
+    code: bool,
 }
 
 impl Default for Engine {
@@ -69,6 +74,8 @@ impl Engine {
             shown: String::new(),
             token: String::new(),
             macros: HashMap::new(),
+            history: Vec::new(),
+            code: false,
         }
     }
 
@@ -81,11 +88,13 @@ impl Engine {
     pub fn reset(&mut self) {
         self.end_word();
         self.token.clear();
+        self.code = false;
     }
 
     fn end_word(&mut self) {
         self.word = Word::new();
         self.shown.clear();
+        self.history.clear();
     }
 
     /// Chuỗi đang hiện của từ hiện tại (dùng cho chế độ --debug).
@@ -99,6 +108,10 @@ impl Engine {
         if !c.is_ascii_alphabetic() {
             return self.commit(c);
         }
+        if self.code && self.word.is_empty() {
+            self.word.force_raw();
+        }
+        self.history.push((self.word.clone(), self.shown.clone()));
         self.word.push(c);
         let new = self.word.display();
         let mut expected = self.shown.clone();
@@ -114,7 +127,12 @@ impl Engine {
 
     /// Kết thúc từ: khôi phục tiếng Anh nếu cần, bung macro nếu gõ khoảng trắng, rồi cho phím đi.
     fn commit(&mut self, c: char) -> Action {
-        let restore = self.word.should_restore();
+        // Dấu hiệu code dính liền chữ: snake_case, đường dẫn Rust "::", URL "://".
+        let code_mark = c == '_'
+            || c == '\\'
+            || (matches!(c, ':' | '/') && self.shown.is_empty() && self.token.ends_with(':'));
+        let restore = self.word.should_restore()
+            || (code_mark && self.word.raw().is_ascii() && self.shown != self.word.raw());
         let word = if restore {
             self.word.raw().to_string()
         } else {
@@ -140,8 +158,10 @@ impl Engine {
             _ => Action::pass(),
         };
         self.end_word();
+        self.code |= code_mark;
         if c.is_whitespace() {
             self.token.clear();
+            self.code = false;
         } else {
             self.token = full;
             self.token.push(c);
@@ -151,7 +171,20 @@ impl Engine {
 
     pub fn backspace(&mut self) -> Action {
         if self.shown.pop().is_some() {
-            self.word = Word::from_display(&self.shown);
+            match self
+                .history
+                .iter()
+                .rposition(|(_, shown)| *shown == self.shown)
+            {
+                Some(i) => {
+                    self.word = self.history[i].0.clone();
+                    self.history.truncate(i);
+                }
+                None => {
+                    self.word = Word::from_display(&self.shown);
+                    self.history.clear();
+                }
+            }
         } else {
             self.token.pop();
         }
