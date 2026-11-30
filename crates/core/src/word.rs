@@ -406,7 +406,8 @@ impl Word {
         true
     }
 
-    /// Dấu mũ gõ sau phụ âm cuối ("vietej" → việt, "khongo" → không, "tene" → tên).
+    /// Dấu mũ gõ sau phụ âm cuối hoặc sau nguyên âm khác ("vietej" → việt, "khongo" → không,
+    /// "toio" → tôi).
     /// Chỉ khi chưa có dấu thanh: "here", "were", "area" có phím dấu (r) trước nên giữ nguyên.
     fn apply_late_hat(&mut self, k: char) -> bool {
         if self.tone != TONE_NONE {
@@ -416,7 +417,13 @@ impl Word {
         let Some(p) = syllable::parse(&letters) else {
             return false;
         };
-        if p.coda == p.len || p.coda == p.nucleus {
+        if p.coda == p.nucleus {
+            return false;
+        }
+        // Không có phụ âm cuối: chỉ khi vần đã có nguyên âm khác theo sau ("toio" → tôi,
+        // "daua" → dâu). "qu" thì không ("queue").
+        let initial_qu = p.nucleus == 2 && self.chs[0].l.base == 'q';
+        if p.coda == p.len && (p.coda - p.nucleus < 2 || initial_qu) {
             return false;
         }
         let target = (p.nucleus..p.coda)
@@ -424,6 +431,11 @@ impl Word {
         match target {
             Some(i) => {
                 self.chs[i].l.mark = Mark::Hat;
+                // Mũ phải ra vần có thật: "ngoe"+"o" là ngoeo, không phải "ngôe".
+                if !syllable::valid_prefix(&self.letters(), self.tone) {
+                    self.chs[i].l.mark = Mark::None;
+                    return false;
+                }
                 self.late_hat = true;
                 true
             }

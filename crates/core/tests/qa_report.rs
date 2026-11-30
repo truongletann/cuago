@@ -381,6 +381,14 @@ fn go_tu_do_mu_d_uo() {
         ("dduwongf ", "đường "),
         // mọe.
         ("moej ", "mọe "),
+        // Mũ gõ sau, vần không có phụ âm cuối: ôi, âu, ây, êu, uôi.
+        ("toio ", "tôi "),
+        ("toiof ", "tồi "),
+        ("TOIO ", "TÔI "),
+        ("hoio ", "hôi "),
+        ("daua ", "dâu "),
+        ("keue ", "kêu "),
+        ("cuoio ", "cuôi "),
     ]);
 }
 
@@ -390,6 +398,7 @@ fn go_tu_do_khong_pha_tieng_anh() {
         ("data ", "data "),
         // Mũ gõ sau rồi ngay "r" là đuôi -or/-er tiếng Anh, không phải "hổn".
         ("honor ", "honor "),
+        ("queue ", "queue "),
         ("donor ", "donor "),
         ("donors ", "donors "),
         ("sonor ", "sonor "),
