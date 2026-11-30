@@ -47,8 +47,6 @@ pub struct Word {
     tone: u8,
     raw: String,
     mode: Mode,
-    /// Phím vừa gõ là mũ đặt sau phụ âm cuối ("khongo").
-    late_hat: bool,
 }
 
 /// Từ tiếng Anh gõ Telex ra âm tiết Việt hợp lệ nhưng vô nghĩa hoặc rất hiếm (í, ì, hẻ, ửa…).
@@ -60,6 +58,8 @@ const ENGLISH: &[&str] = &[
     // (gõ đúp ở cuối từ là cách hủy dấu của Telex: "ass" → "as").
     "diff", "off", "pass", "less", "miss", "boss", "loss", "mass", "mess", "guess", "kiss", "toss",
     "buff", "puff", "staff", "stuff", "cliff", "sniff", "err",
+    // Mũ gõ sau + phím dấu: "honor" → "hổn".
+    "honor", "honors", "donor", "donors", "mama", "nana", "mono", "maya", "congo", "bongo",
 ];
 
 /// Chữ đang hiện (đã có dấu) có phải âm tiết tiếng Việt hợp lệ không.
@@ -96,7 +96,6 @@ impl Word {
             tone: TONE_NONE,
             raw: String::new(),
             mode: Mode::Normal,
-            late_hat: false,
         }
     }
 
@@ -330,13 +329,6 @@ impl Word {
     /// Thử dùng phím như phím bỏ dấu. Trả về true nếu phím đã được tiêu thụ.
     fn apply_modifier(&mut self, k: char, key: char, prev_raw: Option<char>) -> bool {
         let consecutive = prev_raw.map(|p| p.to_ascii_lowercase()) == Some(k);
-        let after_late_hat = std::mem::take(&mut self.late_hat);
-
-        // Mũ gõ sau rồi ngay "r": đuôi -or/-er tiếng Anh ("honor", "donor"), không phải "hổn".
-        if after_late_hat && k == 'r' {
-            self.mode = Mode::Raw;
-            return true;
-        }
         if let Some(t) = tone_of(k) {
             // Chưa có vần (vd. "qu", "gh"): phím dấu là chữ cái thường ("qus").
             let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
@@ -421,9 +413,9 @@ impl Word {
             return false;
         }
         // Không có phụ âm cuối: chỉ khi vần đã có nguyên âm khác theo sau ("toio" → tôi,
-        // "daua" → dâu). "qu" thì không ("queue").
-        let initial_qu = p.nucleus == 2 && self.chs[0].l.base == 'q';
-        if p.coda == p.len && (p.coda - p.nucleus < 2 || initial_qu) {
+        // "quaya" → quây). "queue" giữ nguyên ("quêu" không có trong tiếng Việt).
+        let queue = p.nucleus == 2 && self.chs[0].l.base == 'q' && k == 'e';
+        if p.coda == p.len && (p.coda - p.nucleus < 2 || queue) {
             return false;
         }
         let target = (p.nucleus..p.coda)
@@ -436,7 +428,6 @@ impl Word {
                     self.chs[i].l.mark = Mark::None;
                     return false;
                 }
-                self.late_hat = true;
                 true
             }
             None => false,
@@ -454,11 +445,21 @@ impl Word {
             return false;
         };
         let has_coda = p.coda < p.len && p.coda > p.nucleus;
-        let marked = self.tone != TONE_NONE || self.chs.iter().any(|c| c.l.mark != Mark::None);
-        if p.nucleus > 1 || !(has_coda || marked) {
+        // Vần mở 1 nguyên âm chỉ có mũ ("deed", "did", "dad") là tiếng Anh; cần dấu thanh, dấu
+        // từ w ("dowd" → đơ) hoặc vần 2 nguyên âm ("daod" → đao).
+        let horn = self
+            .chs
+            .iter()
+            .any(|c| matches!(c.l.mark, Mark::Horn | Mark::Breve));
+        let open_ok = self.tone != TONE_NONE || horn || p.coda - p.nucleus >= 2;
+        if p.nucleus > 1 || !(has_coda || open_ok) {
             return false;
         }
         self.chs[0].l.mark = Mark::Bar;
+        if !syllable::valid_prefix(&self.letters(), self.tone) {
+            self.chs[0].l.mark = Mark::None;
+            return false;
+        }
         true
     }
 

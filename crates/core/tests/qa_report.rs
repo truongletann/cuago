@@ -389,6 +389,20 @@ fn go_tu_do_mu_d_uo() {
         ("daua ", "dâu "),
         ("keue ", "kêu "),
         ("cuoio ", "cuôi "),
+        // Dấu hỏi sau mũ gõ sau (lỗi cũ: "r" sau mũ bị coi là tiếng Anh).
+        ("khongor ", "khổng "),
+        ("tienger ", "tiểng "),
+        ("oior ", "ổi "),
+        ("daydar ", "đẩy "),
+        // qu + mũ gõ sau.
+        ("quaya ", "quây "),
+        ("quayaj ", "quậy "),
+        ("quoio ", "quôi "),
+        // d gõ sau, vần mở 2 nguyên âm hoặc có w.
+        ("daod ", "đao "),
+        ("doidj ", "đọi "),
+        ("diadj ", "địa "),
+        ("dowd ", "đơ "),
     ]);
 }
 
@@ -399,9 +413,17 @@ fn go_tu_do_khong_pha_tieng_anh() {
         // Mũ gõ sau rồi ngay "r" là đuôi -or/-er tiếng Anh, không phải "hổn".
         ("honor ", "honor "),
         ("queue ", "queue "),
+        ("mama ", "mama "),
+        ("nana ", "nana "),
+        ("mono ", "mono "),
+        ("maya ", "maya "),
+        ("congo ", "congo "),
+        ("bongo ", "bongo "),
         ("donor ", "donor "),
         ("donors ", "donors "),
-        ("sonor ", "sonor "),
+        ("deed ", "deed "),
+        ("dead ", "dead "),
+        ("died ", "died "),
         ("here ", "here "),
         ("there ", "there "),
         ("were ", "were "),
