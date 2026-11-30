@@ -358,3 +358,63 @@ fn cu_phap_code_mo_rong() {
         ("vieetj nam. ", "việt nam. "),
     ]);
 }
+
+#[test]
+fn go_tu_do_mu_d_uo() {
+    check(&[
+        // Dấu mũ gõ sau phụ âm cuối.
+        ("vietej ", "việt "),
+        ("khongo ", "không "),
+        ("tene ", "tên "),
+        ("VIETEJ ", "VIỆT "),
+        ("caanf ", "cần "),
+        ("canaf ", "cần "),
+        ("tienge ", "tiêng "),
+        ("tienges ", "tiếng "),
+        // d gõ sau.
+        ("dangwd ", "đăng "),
+        ("dangwfd ", "đằng "),
+        ("duwowngd ", "đương "),
+        ("dongd ", "đong "),
+        // ưo luôn là ươ khi có chữ theo sau.
+        ("nguwoif ", "người "),
+        ("dduwongf ", "đường "),
+        // mọe.
+        ("moej ", "mọe "),
+    ]);
+}
+
+#[test]
+fn go_tu_do_khong_pha_tieng_anh() {
+    check(&[
+        ("data ", "data "),
+        // Mũ gõ sau rồi ngay "r" là đuôi -or/-er tiếng Anh, không phải "hổn".
+        ("honor ", "honor "),
+        ("donor ", "donor "),
+        ("donors ", "donors "),
+        ("sonor ", "sonor "),
+        ("here ", "here "),
+        ("there ", "there "),
+        ("were ", "were "),
+        ("area ", "area "),
+        ("code ", "code "),
+        ("node ", "node "),
+        ("more ", "more "),
+        ("logo ", "logo "),
+        ("solo ", "solo "),
+        ("haha ", "haha "),
+        ("hehe ", "hehe "),
+        ("papa ", "papa "),
+        ("did ", "did "),
+        ("dad ", "dad "),
+        ("dead ", "dead "),
+        ("done ", "done "),
+        ("demo ", "demo "),
+        ("base ", "base "),
+        ("name ", "name "),
+        ("make ", "make "),
+        ("echo ", "echo "),
+        ("java ", "java "),
+        ("banana ", "banana "),
+    ]);
+}

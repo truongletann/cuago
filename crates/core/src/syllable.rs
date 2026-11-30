@@ -182,7 +182,7 @@ const OE_INITIALS: &[&str] = &[
 
 /// Luật chính tả ghép phụ âm đầu với vần, và vần "i" với phụ âm cuối.
 /// `complete`: đã hết từ (phụ âm cuối "c" không còn thể thành "ch").
-fn spelling_ok(initial: &str, nucleus: &[Letter], fin: &str, complete: bool) -> bool {
+fn spelling_ok(initial: &str, nucleus: &[Letter], fin: &str, complete: bool, tone: u8) -> bool {
     let Some(first) = nucleus.first() else {
         return true;
     };
@@ -205,7 +205,11 @@ fn spelling_ok(initial: &str, nucleus: &[Letter], fin: &str, complete: bool) -> 
                 && ((second.base == 'a' && second.mark == Mark::Hat)
                     || matches!(second.base, 'e' | 'y')))
     });
-    initial_ok && final_ok && (!oe || OE_INITIALS.contains(&initial)) && !(initial == "c" && glide)
+    // "mọe" (khẩu ngữ) chỉ có dấu nặng; "more" → "mỏe" thì không.
+    let oe_ok = !oe
+        || OE_INITIALS.contains(&initial)
+        || (initial == "m" && (tone == TONE_NANG || (!complete && tone == TONE_NONE)));
+    initial_ok && final_ok && oe_ok && !(initial == "c" && glide)
 }
 
 /// Có thể là phần đầu của một âm tiết tiếng Việt (gõ tiếp còn thành từ hợp lệ) không.
@@ -221,7 +225,7 @@ pub fn valid_prefix(ls: &[Letter], tone: u8) -> bool {
     if nucleus.is_empty() {
         return fin.is_empty() && INITIALS.iter().any(|i| i.starts_with(&initial));
     }
-    if !INITIALS.contains(&initial.as_str()) || !spelling_ok(&initial, nucleus, &fin, false) {
+    if !INITIALS.contains(&initial.as_str()) || !spelling_ok(&initial, nucleus, &fin, false, tone) {
         return false;
     }
     if fin.is_empty() {
@@ -263,7 +267,7 @@ pub fn valid_complete(ls: &[Letter], tone: u8) -> bool {
     {
         return true;
     }
-    if !spelling_ok(&initial, &ls[p.nucleus..p.coda], &fin, true) {
+    if !spelling_ok(&initial, &ls[p.nucleus..p.coda], &fin, true, tone) {
         return false;
     }
     let Some((_, req)) = NUCLEI.iter().find(|(n, _)| *n == nucleus) else {

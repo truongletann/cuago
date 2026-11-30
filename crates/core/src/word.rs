@@ -47,6 +47,8 @@ pub struct Word {
     tone: u8,
     raw: String,
     mode: Mode,
+    /// Phím vừa gõ là mũ đặt sau phụ âm cuối ("khongo").
+    late_hat: bool,
 }
 
 /// Từ tiếng Anh gõ Telex ra âm tiết Việt hợp lệ nhưng vô nghĩa hoặc rất hiếm (í, ì, hẻ, ửa…).
@@ -94,6 +96,7 @@ impl Word {
             tone: TONE_NONE,
             raw: String::new(),
             mode: Mode::Normal,
+            late_hat: false,
         }
     }
 
@@ -118,6 +121,17 @@ impl Word {
             let typed_u = chs.get(p.nucleus).is_some_and(|c| !c.from_w && !c.keep);
             if n.len() == 2 && p.coda == p.len && horn(&n[0], 'u') && horn(&n[1], 'o') && typed_u {
                 chs[p.nucleus].l.mark = Mark::None;
+            }
+            // "ư" + "o" không dấu mà có chữ theo sau ("nguwoi", "dduwong"): tiếng Việt không có vần
+            // "ưo", luôn là "ươ".
+            let followed = n.len() > 2 || p.coda < p.len;
+            if n.len() >= 2
+                && horn(&n[0], 'u')
+                && n[1].base == 'o'
+                && n[1].mark == Mark::None
+                && followed
+            {
+                chs[p.nucleus + 1].l.mark = Mark::Horn;
             }
         }
         chs
@@ -316,7 +330,13 @@ impl Word {
     /// Thử dùng phím như phím bỏ dấu. Trả về true nếu phím đã được tiêu thụ.
     fn apply_modifier(&mut self, k: char, key: char, prev_raw: Option<char>) -> bool {
         let consecutive = prev_raw.map(|p| p.to_ascii_lowercase()) == Some(k);
+        let after_late_hat = std::mem::take(&mut self.late_hat);
 
+        // Mũ gõ sau rồi ngay "r": đuôi -or/-er tiếng Anh ("honor", "donor"), không phải "hổn".
+        if after_late_hat && k == 'r' {
+            self.mode = Mode::Raw;
+            return true;
+        }
         if let Some(t) = tone_of(k) {
             // Chưa có vần (vd. "qu", "gh"): phím dấu là chữ cái thường ("qus").
             let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
@@ -345,6 +365,7 @@ impl Word {
             }
             // Mũ chỉ khi phím ngay trước là cùng chữ: "here" không thành "hể" vì có 'r' xen giữa.
             'a' | 'e' | 'o' if consecutive => self.apply_hat(k, key),
+            'a' | 'e' | 'o' => self.apply_late_hat(k),
             'd' => self.apply_bar(key),
             'w' => self.apply_horn(key),
             _ => false,
@@ -370,6 +391,9 @@ impl Word {
 
     /// dd → đ (chỉ ở đầu từ).
     fn apply_bar(&mut self, key: char) -> bool {
+        if self.chs.len() > 1 {
+            return self.apply_late_bar();
+        }
         if self.chs.len() != 1 || self.chs[0].l.base != 'd' {
             return false;
         }
@@ -379,6 +403,50 @@ impl Word {
         } else {
             self.chs[0].l.mark = Mark::Bar;
         }
+        true
+    }
+
+    /// Dấu mũ gõ sau phụ âm cuối ("vietej" → việt, "khongo" → không, "tene" → tên).
+    /// Chỉ khi chưa có dấu thanh: "here", "were", "area" có phím dấu (r) trước nên giữ nguyên.
+    fn apply_late_hat(&mut self, k: char) -> bool {
+        if self.tone != TONE_NONE {
+            return false;
+        }
+        let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
+        let Some(p) = syllable::parse(&letters) else {
+            return false;
+        };
+        if p.coda == p.len || p.coda == p.nucleus {
+            return false;
+        }
+        let target = (p.nucleus..p.coda)
+            .find(|&i| self.chs[i].l.base == k && self.chs[i].l.mark == Mark::None);
+        match target {
+            Some(i) => {
+                self.chs[i].l.mark = Mark::Hat;
+                self.late_hat = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// "d" gõ sau đổi "d" đầu từ thành "đ" ("dangwd" → đăng, "dongd" → đong), khi từ đã có phụ
+    /// âm cuối hoặc đã có dấu — "did", "dad" giữ nguyên tiếng Anh.
+    fn apply_late_bar(&mut self) -> bool {
+        if self.chs[0].l.base != 'd' || self.chs[0].l.mark != Mark::None {
+            return false;
+        }
+        let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
+        let Some(p) = syllable::parse(&letters) else {
+            return false;
+        };
+        let has_coda = p.coda < p.len && p.coda > p.nucleus;
+        let marked = self.tone != TONE_NONE || self.chs.iter().any(|c| c.l.mark != Mark::None);
+        if p.nucleus > 1 || !(has_coda || marked) {
+            return false;
+        }
+        self.chs[0].l.mark = Mark::Bar;
         true
     }
 

@@ -303,14 +303,14 @@ fn a_mu_a_trang_dung_rieng() {
 }
 
 #[test]
-fn khong_go_mu_tu_do() {
-    // aa/ee/oo phải gõ liền nhau: tránh đụng từ tiếng Anh như data, here, code.
+fn mu_tu_do_khong_dung_tieng_anh() {
+    // Mũ gõ sau chỉ khi đã có phụ âm cuối và chưa có dấu thanh: data, here, code giữ nguyên.
     check(&[
         ("data ", "data "),
         ("here ", "here "),
         ("there ", "there "),
         ("code ", "code "),
-        ("khongo ", "khongo "),
+        ("khongo ", "không "),
     ]);
 }
 
