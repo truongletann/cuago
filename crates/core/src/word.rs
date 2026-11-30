@@ -59,7 +59,8 @@ const ENGLISH: &[&str] = &[
     "diff", "off", "pass", "less", "miss", "boss", "loss", "mass", "mess", "guess", "kiss", "toss",
     "buff", "puff", "staff", "stuff", "cliff", "sniff", "err",
     // Mũ gõ sau + phím dấu: "honor" → "hổn".
-    "honor", "honors", "donor", "donors", "mama", "nana", "mono", "maya", "congo", "bongo",
+    "honor", "honors", "donor", "donors", "sense", "tense", "dense", "lense", "reuse", "refuse",
+    "mama", "nana", "mono", "maya", "congo", "bongo",
 ];
 
 /// Chữ đang hiện (đã có dấu) có phải âm tiết tiếng Việt hợp lệ không.
@@ -399,12 +400,9 @@ impl Word {
     }
 
     /// Dấu mũ gõ sau phụ âm cuối hoặc sau nguyên âm khác ("vietej" → việt, "khongo" → không,
-    /// "toio" → tôi).
-    /// Chỉ khi chưa có dấu thanh: "here", "were", "area" có phím dấu (r) trước nên giữ nguyên.
+    /// "toio" → tôi), kể cả sau phím dấu thanh ("vietje", "toifo"). Vần mở một nguyên âm thì
+    /// không: "here", "there", "these" giữ nguyên.
     fn apply_late_hat(&mut self, k: char) -> bool {
-        if self.tone != TONE_NONE {
-            return false;
-        }
         let letters: Vec<Letter> = self.chs.iter().map(|c| c.l).collect();
         let Some(p) = syllable::parse(&letters) else {
             return false;

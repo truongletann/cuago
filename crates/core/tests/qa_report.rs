@@ -403,6 +403,13 @@ fn go_tu_do_mu_d_uo() {
         ("doidj ", "đọi "),
         ("diadj ", "địa "),
         ("dowd ", "đơ "),
+        // Dấu thanh trước dấu mũ gõ sau (vần có phụ âm cuối hoặc 2 nguyên âm).
+        ("vietje ", "việt "),
+        ("tiengse ", "tiếng "),
+        ("khongfo ", "khồng "),
+        ("toifo ", "tồi "),
+        ("dauja ", "dậu "),
+        ("VIETJE ", "VIỆT "),
     ]);
 }
 
@@ -413,6 +420,13 @@ fn go_tu_do_khong_pha_tieng_anh() {
         // Mũ gõ sau rồi ngay "r" là đuôi -or/-er tiếng Anh, không phải "hổn".
         ("honor ", "honor "),
         ("queue ", "queue "),
+        ("sense ", "sense "),
+        ("tense ", "tense "),
+        ("dense ", "dense "),
+        ("reuse ", "reuse "),
+        ("refuse ", "refuse "),
+        ("these ", "these "),
+        ("reset ", "reset "),
         ("mama ", "mama "),
         ("nana ", "nana "),
         ("mono ", "mono "),
